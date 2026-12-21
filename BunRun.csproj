@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PublishAot Condition="'$(RuntimeIdentifier)' != 'browser-wasm'">true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Raylib-cs" Version="8.1.0"/>
+    <Content Include="assets/**" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+    <WasmMainJSPath>Web/main.js</WasmMainJSPath>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <EmccFlags>$(EmccFlags) -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=96MB</EmccFlags>
+    <EmccLinkOptimizationFlag>-O0</EmccLinkOptimizationFlag>
+    <WasmNativeStrip>false</WasmNativeStrip>
+    <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+    <WasmInitialHeapSize>100663296</WasmInitialHeapSize>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <WasmExtraFilesToDeploy Include="Web/index.html" TargetPath="index.html"/>
+    <WasmExtraFilesToDeploy Include="Web/main.js" TargetPath="main.js"/>
+    <WasmFilesToIncludeInFileSystem Include="assets/**/*.*" TargetPath="assets/%(RecursiveDir)%(Filename)%(Extension)"/>
+  </ItemGroup>
+</Project>

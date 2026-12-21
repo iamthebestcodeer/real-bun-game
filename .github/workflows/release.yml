@@ -1,0 +1,79 @@
+name: Build and release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: win-x64
+            runner: windows-2025
+          - target: browser-wasm
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.116'
+      - name: Publish and verify Linux Native AOT
+        if: matrix.target == 'linux-x64'
+        run: tools/package.sh
+      - name: Publish and verify Windows Native AOT
+        if: matrix.target == 'win-x64'
+        shell: pwsh
+        run: |
+          dotnet publish -c Release -r win-x64 -o dist/BunRun
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item README.md,licenses dist/BunRun -Recurse
+          Remove-Item dist/BunRun/*.pdb -ErrorAction SilentlyContinue
+          ./dist/BunRun/BunRun.exe --test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash tools/regression.bin).Hash -ne (Get-FileHash dist/BunRun/route.bin).Hash) { throw 'Gameplay regression' }
+          if (!(Test-Path dist/BunRun/raylib.dll)) { throw 'Missing raylib' }
+          Compress-Archive dist/BunRun dist/BunRun-win-x64.zip
+      - name: Publish browser bundle
+        if: matrix.target == 'browser-wasm'
+        run: |
+          dotnet workload install wasm-tools --skip-manifest-update
+          dotnet publish -c Release -r browser-wasm --self-contained
+          mkdir -p dist
+          app=bin/Release/net10.0/browser-wasm/AppBundle
+          cp -r licenses README.md "$app/"
+          cd "$app"
+          test -s index.html && test -s _framework/dotnet.js
+          zip -qr "$GITHUB_WORKSPACE/dist/BunRun-browser-wasm.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish verified packages
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum BunRun-* > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Bun Run $TAG" --notes "Windows and Linux x64 Native AOT builds plus a WebAssembly bundle. Extract the desktop archive and launch BunRun. Serve the browser bundle over HTTP. Press C at the start to resume a saved checkpoint." BunRun-* SHA256SUMS
