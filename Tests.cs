@@ -40,6 +40,8 @@ partial class Game
     }
     void Test()
     {
+        Check(floors.TrueForAll(p => p.Kind is 0 or 4 || Atlas[(90 + p.Kind * 10 + p.W / 48) * 4 + 2] == p.W * 3),
+            "every platform size has sharp art");
         Step(1, true, true, false); for (int i = 0; i < 53; i++) Step(1, false, true, false);
         Check(y < 170 && y > 150, "jump height");
         Reset(); Step(1, true, false, false); for (int i = 0; i < 53; i++) Step(1, false, false, false);

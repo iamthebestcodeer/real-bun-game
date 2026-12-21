@@ -5,15 +5,19 @@ using static System.MathF;
 partial class Game
 {
     static readonly Color White = Color.White, Gold = new(255, 217, 66, 255), Pink = new(255, 61, 115, 255), Blue = new(112, 241, 255, 255);
-    void Sprite(int id, float x, float y, int w, int h, float width = 0, float height = 0, Color? color = null, float angle = 0, bool flip = false)
+    float scale = 1;
+    // Align world coordinates to physical pixels so art stays crisp while scrolling.
+    float Snap(float v) => Round(v * scale) / scale;
+    void Sprite(int id, float x, float y, float width, float height, Color? color = null, float angle = 0, bool flip = false)
     {
-        if (width == 0) width = w; if (height == 0) height = h;
-        DrawTexturePro(sheet, new Rectangle(id % 16 * 96 + .5f, id / 16 * 96 + .5f, (flip ? -1 : 1) * (w - 1), h - 1),
+        int i = id * 4;
+        DrawTexturePro(sheet, new Rectangle(Atlas[i], Atlas[i + 1], flip ? -Atlas[i + 2] : Atlas[i + 2], Atlas[i + 3]),
             new Rectangle(x + width / 2, y + height / 2, width, height), new Vector2(width / 2, height / 2), angle, color ?? White);
     }
-    void Glow(float x, float y, float size, Color col) => Sprite(42, x - size / 2, y - size / 2, 96, 96, size, size, col);
+    void Disc(float x, float y, float r, Color col) => Sprite(43, x - r, y - r, r * 2, r * 2, col);
+    void Glow(float x, float y, float size, Color col) => Sprite(42, x - size / 2, y - size / 2, size, size, col);
     const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!?+.-/";
-    // Measured outline widths in the 96px atlas cells. Keep the HUD digits tabular.
+    // Outline widths at a 66px font size. Keep the HUD digits tabular.
     static ReadOnlySpan<byte> Widths => [54, 38, 46, 46, 52, 44, 49, 46, 50, 48, 57, 50, 49, 51, 43, 42, 52, 52, 42, 43, 53, 41, 69, 52, 58, 48, 58, 50, 47, 48, 53, 58, 76, 59, 58, 49, 28, 45, 50, 28, 46, 54];
     static float Advance(char ch)
     {
@@ -23,8 +27,8 @@ partial class Game
     void Letter(char ch, float x, float y, float size, Color col)
     {
         int index = Alphabet.IndexOf(ch);
-        if (index >= 0) Sprite(48 + index, Round(x - size * 48 / 65), Round(y - size * 39 / 60),
-            96, 84, size * 96 / 65, size * 84 / 60, col);
+        if (index >= 0) Sprite(48 + index, Snap(x - size * 40 / 65), Snap(y - size * 35 / 60),
+            size * 80 / 65, size * 72 / 60, col);
     }
     void Label(string s, float x, float y, float size, Color? col = null)
     {
@@ -42,22 +46,17 @@ partial class Game
     {
         for (int i = digits - 1; i >= 0; i--) { Letter((char)('0' + n % 10), x + i * 34, y, 40, White); n /= 10; }
     }
-    void Tile(int x, int y, int row, int col)
+    void Tile(float x, float y, int row, int col)
     {
         int h = (int)((uint)(col * 1234557 + row * 748279) * 2654435761u >> 24);
         int id = h < 6 ? 0 : h < 21 ? 9 + h % 3 : 1 + h % 8;
-        Sprite(id, x, y, 48, 48);
+        // The slight overlap hides rounding gaps at fractional window scales.
+        Sprite(id, x, y, 48.05f, 48.05f);
     }
-    void Star(float x, float y, float r, Color col)
+    void Star(float x, float y, float r, Color col) => Sprite(44, x - r, y - r, r * 2, r * 2, col);
+    void PlatformArt(Platform p, float cam)
     {
-        DrawTriangle(new(x, y - r), new(x - r * .35f, y), new(x + r * .35f, y), col);
-        DrawTriangle(new(x, y + r), new(x + r * .35f, y), new(x - r * .35f, y), col);
-        DrawTriangle(new(x - r, y), new(x, y + r * .4f), new(x, y - r * .4f), col);
-        DrawTriangle(new(x + r, y), new(x, y - r * .4f), new(x, y + r * .4f), col);
-    }
-    void PlatformArt(Platform p, int cam)
-    {
-        int sx = p.X - cam, sy = p.Y;
+        float sx = p.X - cam; int sy = p.Y;
         if (sx > 1280 || sx + p.W < 0) return;
         switch (p.Kind)
         {
@@ -70,33 +69,32 @@ partial class Game
                         Tile(sx + i, sy + j, j / 48, (p.X + i) / 48);
                 }
                 break;
-            case 1: Sprite(96, sx, sy, 336, 114, p.W, 108); break;
-            case 2:
-                Sprite(22, sx + 12, sy + 20, 192, 56, p.W - 24, 55);
-                Sprite(12, sx, sy, 384, 22, p.W, 23); break;
+            case 1: Sprite(100 + p.W / 48, sx, sy, p.W, 108); break;
+            case 2: Sprite(110 + p.W / 48, sx, sy, p.W, 75); break;
             case 3:
                 Glow(sx + p.W * .5f, sy + 12, 219, new Color(238, 20, 163, 58));
-                Sprite(20, sx, sy, 144, 72, p.W, 72); break;
+                Sprite(120 + p.W / 48, sx, sy, p.W, 72); break;
         }
     }
     void World()
     {
-        int cam = (int)Round(camera), offset = (int)(cam * .27f) % 1536;
+        float cam = Snap(camera);
+        int block = (int)cam / 48, lava = (int)cam / 144;
         Color sky = checkpoint switch { 0 => new Color(164, 240, 255, 255), 1 => new Color(207, 200, 255, 255), 2 => new Color(255, 165, 184, 255), _ => White };
-        DrawTexture(bg, -offset, 0, sky);
-        if (offset > 256) DrawTexture(bg, 1536 - offset, 0, sky);
-        for (int i = cam / 48; i < cam / 48 + 28; i++)
+        DrawTexturePro(bg, new Rectangle(Snap(cam * .27f) % 1536 * bg.Width / 1536, 0, 1280f / 1536 * bg.Width, bg.Height),
+            new Rectangle(0, 0, 1280, 704), Vector2.Zero, 0, sky);
+        for (int i = block; i < block + 28; i++)
         {
-            int sx = i * 48 - cam;
+            float sx = i * 48 - cam;
             int depth = i % 17 > 10 ? 1 : 2;
             for (int j = 0; j < depth; j++) Tile(sx, -4 + j * 48, j + 6, i);
-            if (i % 9 == 1) Sprite(22, sx, depth * 48 - 4, 192, 56, 166, 52, new Color(146, 139, 247, 145));
+            if (i % 9 == 1) Sprite(22, sx, depth * 48 - 4, 166, 52, new Color(146, 139, 247, 145));
         }
-        for (int i = cam / 144; i <= cam / 144 + 10; i++)
+        for (int i = lava; i <= lava + 10; i++)
         {
-            int sx = i * 144 - cam;
+            float sx = i * 144 - cam;
             Glow(sx + 72, 667, 266, new Color(255, 16, 65, 149));
-            Sprite(24, sx, 621 + 2 * Sin(clock * 9 + i), 144, 90);
+            Sprite(24, sx, 621 + 2 * Sin(clock * 9), 144.05f, 90);
         }
         foreach (var p in floors) PlatformArt(p, cam);
         foreach (int v in vents)
@@ -112,25 +110,28 @@ partial class Game
                 Glow(sx, 665 - h, 128, new Color(255, 73, 16, 170));
                 for (int i = 0; i < 9; i++)
                 {
-                    float k = i / 9f; int cx = (int)(sx + 4 * Sin(clock * 27 + i)), cy = (int)(666 - h * (1 - k));
-                    DrawCircle(cx, cy, 16 - k * 9, new Color(255, 65, 29, 235));
-                    DrawCircle(cx, cy + 3, 10 - k * 6, Gold);
+                    float k = i / 9f, cx = sx + 4 * Sin(clock * 27 + i), cy = 666 - h * (1 - k);
+                    Disc(cx, cy, 16 - k * 9, new Color(255, 65, 29, 235));
+                    Disc(cx, cy + 3, 10 - k * 6, Gold);
                 }
             }
         }
         for (int i = 0; i < flags.Count; i++)
         {
-            var f = flags[i]; int sx = f.X - cam; if (sx < -100 || sx > 1340) continue;
+            var f = flags[i]; float sx = f.X - cam; if (sx < -100 || sx > 1340) continue;
             Sprite(27, sx - 48, f.Y - 94, 96, 94);
             Color col = i <= checkpoint ? Blue : Gold;
-            DrawRectangle(sx - 3, f.Y - 166, 5, 78, col);
-            DrawTriangle(new(sx, f.Y - 166), new(sx, f.Y - 128), new(sx + 54, f.Y - 147 + Sin(clock * 5) * 5), col);
+            DrawRectangleRec(new Rectangle(sx - 3, f.Y - 166, 5, 78), col);
+            float wave = Sin(clock * 5) * 5;
+            // Rotate around the pole so only the tip waves.
+            float turn = wave * PI / 324;
+            Sprite(45, sx - 27 + 27 * Cos(turn), f.Y - 166 + 27 * Sin(turn), 54, 38, col, wave / 1.8f);
         }
-        int end = Finish - cam;
+        float end = Finish - cam;
         if (end < 1400)
         {
             Glow(end, 400, 450, new Color(57, 225, 255, 185));
-            for (int i = 0; i < 12; i++) for (int j = 0; j < 2; j++) DrawRectangle(end + j * 18, 310 + i * 18, 18, 18, (i + j) % 2 == 0 ? White : Color.Black);
+            for (int i = 0; i < 12; i++) for (int j = 0; j < 2; j++) DrawRectangleRec(new Rectangle(end + j * 18, 310 + i * 18, 18, 18), (i + j) % 2 == 0 ? White : Color.Black);
             Label("FINISH", end, 260, 39, Gold);
         }
         for (int i = 0; i < items.Count; i++)
@@ -149,28 +150,27 @@ partial class Game
             else
             {
                 float w = 12 + 39 * Abs(Sin(clock * 5 + i * .4f));
-                Sprite(34, sx - w / 2, sy - 26, 62, 61, w, 52);
+                Sprite(34, sx - w / 2, sy - 26, w, 52);
             }
         }
         foreach (var s in sparks)
         {
             if (s.Life <= 0) continue; float r = s.Life / s.Max;
-            if (s.Kind == 0) DrawCircle((int)(s.X - cam), (int)s.Y, 17 * r, new Color(224, 203, 251, (int)(82 * r)));
+            if (s.Kind == 0) Disc(s.X - cam, s.Y, 17 * r, new Color(224, 203, 251, (int)(82 * r)));
             else Star(s.X - cam, s.Y, r * 10, s.Kind == 1 ? Gold : Pink);
         }
         if (freeze <= 0)
         {
-            float sx = x - cam, sy = y + (grounded ? 2 * Sin(clock * 5) - Abs(Sin(walk)) * 3 : 0);
+            float sx = Snap(x - cam), sy = y + (grounded ? 2 * Sin(clock * 5) - Abs(Sin(walk)) * 3 : 0);
             float tilt = (face ? 1 : -1) * (grounded ? Sin(walk) * 6 : Math.Clamp(vy * .012f, -13, 12));
-            if (grounded) DrawEllipse((int)sx, (int)y, 32, 5, new Color(12, 4, 32, 109));
+            if (grounded) Sprite(43, sx - 32, y - 5, 64, 10, new Color(12, 4, 32, 109));
             float stride = grounded ? Sin(walk) : .94f;
             for (int foot = -1; foot <= 1; foot += 2)
             {
-                int fx = (int)(sx + foot * (16 + stride * 11)), fy = (int)(sy - 6 - 5 * Max(0, stride * foot));
-                DrawEllipse(fx, fy, 9, 7, new Color(246, 226, 217, 255));
-                DrawEllipse(fx, fy - 2, 8, 5, new Color(255, 250, 239, 255));
+                float fx = sx + foot * (16 + stride * 11), fy = sy - 7 - 5 * Max(0, stride * foot);
+                Sprite(46, fx - 10, fy - 8, 20, 16);
             }
-            Sprite(100, sx - 43, sy - 82, 85, 82, 85, 82, White, tilt, !face);
+            Sprite(100, sx - 42.5f, sy - 82, 85, 82, White, tilt, !face);
         }
     }
     void Hud()
@@ -192,7 +192,7 @@ partial class Game
         if (paused || over || won)
         {
             DrawRectangle(0, 0, 1280, 704, new Color(11, 2, 28, 191));
-            Sprite(36, 440, 120, 267, 71, 400, 106);
+            Sprite(36, 440, 120, 400, 106);
             Label(paused ? "PAUSED" : won ? "COURSE CLEAR!" : "GAME OVER", 640, 308, 64, won ? Gold : Blue);
             if (best > 0) Label($"BEST  {best:D6}", 640, 605, 26, Blue);
             if (paused)
@@ -210,14 +210,19 @@ partial class Game
     }
     void Render()
     {
-        if (GetScreenWidth() == 1280 && GetScreenHeight() == 704)
-        {
-            BeginDrawing(); World(); Hud(); EndDrawing(); return;
-        }
-        BeginTextureMode(target); ClearBackground(Color.Black); World(); Hud(); EndTextureMode();
-        BeginDrawing(); ClearBackground(Color.Black);
-        float w = GetScreenWidth(), h = GetScreenHeight(), s = Min(w / 1280, h / 704);
-        DrawTexturePro(target.Texture, new Rectangle(0, 0, 1280, -704), new Rectangle((w - 1280 * s) / 2, (h - 704 * s) / 2, 1280 * s, 704 * s), Vector2.Zero, 0, White);
+        // Draw at the window's physical resolution. Game coordinates remain 1280 x 704.
+        float w = GetScreenWidth(), h = GetScreenHeight();
+        scale = Min(w / 1280, h / 704);
+        BeginDrawing();
+        ClearBackground(Color.Black);
+        BeginMode2D(new Camera2D { Zoom = scale, Offset = new Vector2(Round((w - 1280 * scale) / 2), Round((h - 704 * scale) / 2)) });
+        World();
+        Hud();
+        EndMode2D();
+        // Sprites overhang the playfield, so cover the letterbox last.
+        int left = (int)Round((w - 1280 * scale) / 2), top = (int)Round((h - 704 * scale) / 2);
+        if (left > 0) { DrawRectangle(0, 0, left, (int)h, Color.Black); DrawRectangle((int)w - left, 0, left, (int)h, Color.Black); }
+        if (top > 0) { DrawRectangle(0, 0, (int)w, top, Color.Black); DrawRectangle(0, (int)h - top, (int)w, top, Color.Black); }
         EndDrawing();
     }
 }

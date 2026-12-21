@@ -1,6 +1,6 @@
 # Bun Run
 
-Race through a neon server room, collect coins, and cross the checkered finish before the timer runs out. The opening route, Bun, logo, HUD, and scenery are adapted from the supplied ten-second clip. The rest of the course, scoring rules, and challenges extend what is visible in the recording.
+Race through a neon server room, collect coins, and cross the checkered finish before the timer runs out. The opening route, Bun, logo, HUD, and scenery are redrawn as vector art after the supplied ten-second clip. The rest of the course, scoring rules, and challenges extend what is visible in the recording.
 
 [Download the latest release](https://github.com/iamthebestcodeer/real-bun-game/releases/latest)
 
@@ -50,7 +50,7 @@ Desktop builds use `BunRun/save-v1.txt` under the local application data directo
 On Windows with Visual Studio C++ build tools, use `dotnet publish -c Release -r win-x64`. For WebAssembly install `dotnet workload install wasm-tools` and run `dotnet publish -c Release -r browser-wasm --self-contained`. The site is in `bin/Release/net10.0/browser-wasm/AppBundle`.
 
 
-From the source project with the .NET 10 SDK, clang and zlib development headers, run `dotnet publish -c Release -r linux-x64 -o dist/BunRun`. Raylib-cs 8.1.0 supplies the native raylib library. Art and effects are prebuilt. To regenerate them with the original clip, run `python3 tools/art.py` with FFmpeg, Pillow, NumPy and Lilita One installed at the font path in the script.
+From the source project with the .NET 10 SDK, clang and zlib development headers, run `dotnet publish -c Release -r linux-x64 -o dist/BunRun`. Raylib-cs 8.1.0 supplies the native raylib library. Art and effects are prebuilt. Sprites are vector drawings stored at three times game size, so they stay sharp up to a 3840-pixel-wide screen. To regenerate them, run `python3 tools/art.py` with Chrome or Chromium, Pillow, NumPy, DejaVu Sans Mono and Lilita One installed.
 
 Run `./BunRun --test` in a writable build directory for headless simulation checks. It writes route.bin next to the executable. Run `./BunRun --replay` to watch those inputs complete the level at normal speed. Both desktop installers include the tested route. Run `bunrun --replay` on Linux.
 
@@ -62,4 +62,4 @@ The narrator reacts to your first move, pickups, hazards, jumps, checkpoints and
 
 Juhani Junkala composed **Chiptune Adventures**. Stage 1, Stage 2 and Boss Fight are the original Ogg recordings from the [May 2017 OpenGameArt release](https://opengameart.org/content/4-chiptunes-adventure). The composer released them under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), permitting copying, adaptation and redistribution, including commercial use, without required attribution. The composer's original note is included in assets/MUSIC.txt. No AI-generated music is used. Short effects are synthesized separately.
 
-The game uses imagery and narration extracted and adapted from the supplied reference/realbun.mp4. This project makes no independent license claim to the footage or its artwork. The original video is excluded from this repository. Lilita One by Juan Montoreano is used for rasterized lettering under the SIL Open Font License. See licenses for the font, raylib, Raylib-cs and .NET notices.
+The game uses narration extracted from the supplied reference/realbun.mp4 and artwork redrawn after it. This project makes no independent license claim to the footage or its artwork. The original video is excluded from this repository. Lilita One by Juan Montoreano is used for rasterized lettering under the SIL Open Font License. DejaVu Sans Mono is used for rasterized code labels. See licenses for the font, raylib, Raylib-cs and .NET notices.

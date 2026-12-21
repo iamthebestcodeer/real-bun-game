@@ -142,7 +142,6 @@ partial class Game
     }
     bool CanDrop(Platform p) => p.Kind != 0 && p.Y == y && x >= p.X - 20 && x <= p.X + p.W + 20;
     Texture2D sheet, bg;
-    RenderTexture2D target;
     readonly Music[] tracks = new Music[3];
     readonly Sound[] sounds = new Sound[6];
     readonly float[] volumes = [1, 0, 0];
@@ -175,6 +174,9 @@ partial class Game
 #endif
         var game = new Game(); game.Course(); game.Reset();
         if (args.Contains("--test")) { game.Test(); return; }
+#if RECORD
+        if (args.Contains("--record")) { game.Record(); return; }
+#endif
         game.Run(args.Contains("--replay"));
     }
     double lag;
@@ -184,8 +186,26 @@ partial class Game
 #if BROWSER
     static Game web;
     [System.Runtime.InteropServices.JavaScript.JSExport]
-    public static void Tick() => web.Frame();
+    public static void Tick(int width, int height)
+    {
+        bool Stale() => GetScreenWidth() != width || GetScreenHeight() != height;
+        if (Stale())
+        {
+            SetWindowSize(width, height);
+            // GLFW drops the callback when it already holds this size, leaving raylib's viewport behind.
+            if (Stale()) { SetWindowSize(width, height + 1); SetWindowSize(width, height); }
+        }
+        web.Frame();
+    }
 #endif
+    // The art is stored at three times game size. Mipmaps keep it clean in smaller windows.
+    static Texture2D Load(string file)
+    {
+        var texture = LoadTexture(file);
+        GenTextureMipmaps(ref texture);
+        SetTextureFilter(texture, TextureFilter.Trilinear);
+        return texture;
+    }
     void Run(bool playback)
     {
         replay = playback;
@@ -199,10 +219,8 @@ partial class Game
         InitWindow(1280, 704, "Bun Run"); SetWindowMinSize(640, 352);
         HideCursor(); SetExitKey(K.Null); SetTargetFPS(120);
 #endif
-        sheet = LoadTexture("assets/sheet.png"); bg = LoadTexture("assets/grid.png");
-        target = LoadRenderTexture(1280, 704);
-        SetTextureFilter(target.Texture, TextureFilter.Bilinear);
-        SetTextureFilter(sheet, TextureFilter.Bilinear);
+        sheet = Load("assets/sheet.png"); bg = Load("assets/grid.png");
+        SetTextureWrap(bg, TextureWrap.Repeat);
         InitAudioDevice(); audio = IsAudioDeviceReady();
         if (audio)
         {
@@ -219,7 +237,7 @@ partial class Game
             if (replay && cursor == route.Length) { Console.WriteLine($"Replay won={won} frames={frames} elapsed={GetTime()} managed={GC.GetTotalMemory(false)}"); break; }
         }
         if (audio) { Silence(); foreach (var v in voice) UnloadSound(v); foreach (var m in tracks) UnloadMusicStream(m); foreach (var s in sounds) UnloadSound(s); CloseAudioDevice(); }
-        UnloadTexture(sheet); UnloadTexture(bg); UnloadRenderTexture(target); CloseWindow();
+        UnloadTexture(sheet); UnloadTexture(bg); CloseWindow();
 #endif
     }
 

@@ -14,9 +14,31 @@ try {
     start.disabled = false;
     start.onclick = async () => {
         start.hidden = true;
-        canvas.focus();
+        canvas.focus({ preventScroll: true });
         await runtime.runMain();
-        const tick = () => { Game.Tick(); requestAnimationFrame(tick); };
+        const stage = document.querySelector('#stage');
+        let dirty = true, density = 0, width = 0, height = 0;
+        const invalidate = () => { dirty = true; };
+        new ResizeObserver(invalidate).observe(stage);
+        document.addEventListener('fullscreenchange', invalidate);
+        window.addEventListener('resize', invalidate);
+        const tick = () => {
+            if (dirty || density !== window.devicePixelRatio) {
+                dirty = false;
+                density = window.devicePixelRatio || 1;
+                // Match the iframe in device pixels, up to a 4K-wide framebuffer.
+                const rect = stage.getBoundingClientRect();
+                const scale = Math.min(density, 3840 / rect.width);
+                width = Math.max(1, Math.round(rect.width * scale));
+                height = Math.max(1, Math.round(rect.height * scale));
+            }
+            if (canvas.style.width || canvas.style.height) {
+                canvas.style.removeProperty('width');
+                canvas.style.removeProperty('height');
+            }
+            Game.Tick(width, height);
+            requestAnimationFrame(tick);
+        };
         requestAnimationFrame(tick);
     };
     window.addEventListener('keydown', e => {

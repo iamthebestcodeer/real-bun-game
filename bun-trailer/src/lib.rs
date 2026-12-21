@@ -37,8 +37,8 @@ impl Trailer {
     }
 }
 impl Video for Trailer {
-    const WIDTH: usize = 1280;
-    const HEIGHT: usize = 720;
+    const WIDTH: usize = 1920;
+    const HEIGHT: usize = 1080;
     const FPS: usize = 60;
     fn duration(&self) -> Duration<'_> {
         Duration::Auto
@@ -56,7 +56,7 @@ impl Video for Trailer {
     }
     fn render_frame<'a>(&'a self, frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
         let grid = ctx.get_image("grid.png");
-        svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+        svgr!(<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1280 720">
             <rect width="1280" height="720" fill={INK}/>
             {grid.map(|bg|svgr!(<image href={bg.href()} x={-frame.seconds()*11.} y="0" width="1571" height="720" opacity="0.72"/>))}
             {ctx.render_scenes(&frame)}
@@ -205,7 +205,8 @@ impl Scene for Challenge {
             .gain_db(3.0)
             .fade_out(0.25)])
     }
-    fn render_frame<'a>(&'a self, frame: Frame, _ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
+    fn render_frame<'a>(&'a self, frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
+        let bun = ctx.get_image("bun.png");
         let stars=(0..26).map(|i|{
             let age=(frame.seconds()*0.52+i as f32*0.31)%1.;
             let a=i as f32*2.4;
@@ -218,15 +219,7 @@ impl Scene for Challenge {
         svgr!(<g>
           {stars}
           <g transform={frame.animate(timeline!(at 0.0, animate Transform::translate(180,40) => Transform::translate(0,0), Easing::Spring{mass:1.0,stiffness:150.0,damping:13.0},))}>
-            <g transform="translate(640 141) rotate(-10)">
-              <path d="M-47 35Q-97 47-73 63Q-53 68-35 47M43 41Q80 73 85 52Q85 34 53 26" fill="#ffedde" stroke="#100921" stroke-width="6"/>
-              <path d="M-65 17Q-72-16-33-47L-40-66Q-15-65-7-46Q57-46 67 5Q78 64 0 64Q-59 63-65 17Z" fill="#fffaf4" stroke="#100921" stroke-width="6"/>
-              <circle cx="-40" cy="-64" r="16" fill="#fffaf4" stroke="#100921" stroke-width="5"/>
-              <path d="M-54-23Q-10-36 44-32L54-21Q-5-22-63-9Z" fill="#55dcfa"/>
-              <g fill={INK}><ellipse cx="-12" cy="4" rx="6" ry="9"/><ellipse cx="33" cy="4" rx="6" ry="9"/></g>
-              <path d="M2 19Q11 35 22 19" fill="none" stroke={INK} stroke-width="5" stroke-linecap="round"/>
-              <g fill="#ff9eb4"><ellipse cx="-30" cy="17" rx="11" ry="6"/><ellipse cx="47" cy="17" rx="11" ry="6"/></g>
-            </g>
+            {bun.map(|b|svgr!(<image href={b.href()} x="546" y="34" width="188" height="188" transform="rotate(-8 640 128)"/>))}
           </g>
           <text x="640" y="307" font-family={FONT} font-size="86" font-weight="400" text-anchor="middle" fill="white">"Can you beat"</text>
           <g transform={frame.animate(timeline!(at 0.15, animate Transform::translate(0,46) => Transform::translate(0,0), Easing::Spring{mass:1.0,stiffness:210.0,damping:17.0},))}>
