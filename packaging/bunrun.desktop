@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Bun Run
+Comment=Race through a neon server room
+Exec=/usr/games/bunrun
+Icon=bunrun
+Terminal=false
+Categories=Game;ArcadeGame;

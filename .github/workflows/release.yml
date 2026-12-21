@@ -26,7 +26,19 @@ jobs:
           dotnet-version: '10.0.116'
       - name: Publish and verify Linux Native AOT
         if: matrix.target == 'linux-x64'
-        run: tools/package.sh
+        run: |
+          tools/package.sh
+          version=0.0.0
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version=${GITHUB_REF_NAME#v}; fi
+          packaging/deb.sh "$version"
+          sudo apt-get update -qq
+          sudo apt-get install -y ./dist/BunRun-linux-amd64.deb
+          test -f /usr/share/applications/bunrun.desktop
+          sudo chown "$USER" /usr/lib/bunrun/route.bin
+          /usr/games/bunrun --test
+          cmp tools/regression.bin /usr/lib/bunrun/route.bin
+          sudo apt-get remove -y bunrun
+          test ! -e /usr/games/bunrun
       - name: Publish and verify Windows Native AOT
         if: matrix.target == 'win-x64'
         shell: pwsh
@@ -35,11 +47,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item README.md,licenses dist/BunRun -Recurse
           Remove-Item dist/BunRun/*.pdb -ErrorAction SilentlyContinue
-          ./dist/BunRun/BunRun.exe --test
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = Start-Process ./dist/BunRun/BunRun.exe -ArgumentList '--test' -Wait -PassThru
+          if ($test.ExitCode) { exit $test.ExitCode }
           if ((Get-FileHash tools/regression.bin).Hash -ne (Get-FileHash dist/BunRun/route.bin).Hash) { throw 'Gameplay regression' }
           if (!(Test-Path dist/BunRun/raylib.dll)) { throw 'Missing raylib' }
-          Compress-Archive dist/BunRun dist/BunRun-win-x64.zip
+          ./packaging/windows.ps1
       - name: Publish browser bundle
         if: matrix.target == 'browser-wasm'
         run: |
@@ -55,7 +67,8 @@ jobs:
         with:
           name: ${{ matrix.target }}
           path: |
-            dist/*.tar.gz
+            dist/*.deb
+            dist/*-setup.exe
             dist/*.zip
           if-no-files-found: error
   release:
@@ -76,4 +89,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum BunRun-* > SHA256SUMS
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Bun Run $TAG" --notes "Windows and Linux x64 Native AOT builds plus a WebAssembly bundle. Extract the desktop archive and launch BunRun. Serve the browser bundle over HTTP. Press C at the start to resume a saved checkpoint." BunRun-* SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Bun Run $TAG" --notes "Run BunRun-win-x64-setup.exe on Windows, or install BunRun-linux-amd64.deb with apt on Debian 13 or Ubuntu 24.04 and newer. Both installers add Bun Run to your applications menu. Serve the browser bundle over HTTP. Press C at the start to resume a saved checkpoint." BunRun-* SHA256SUMS

@@ -6,7 +6,7 @@ Race through a neon server room, collect coins, and cross the checkered finish b
 
 ## Windows x64
 
-Extract the ZIP and run `BunRun.exe` with raylib.dll and the assets folder beside it. No .NET installation is needed.
+Run `BunRun-win-x64-setup.exe` to install for your Windows account. Open Bun Run from Start or choose the optional desktop shortcut. Remove it through Settings → Apps → Installed apps. The installer is unsigned. No .NET installation is needed.
 
 ## Browser
 
@@ -14,7 +14,15 @@ Extract the WebAssembly ZIP into a static website directory. To play locally, ru
 
 ## Linux x64
 
-Extract the whole archive. From the extracted BunRun directory, run `./BunRun`. Keep the executable, libraylib.so and assets directory together. The Native AOT build runs without installing .NET. Use a recent glibc Linux desktop with X11 or XWayland, OpenGL 3.3 and desktop audio. Close the window to quit.
+On Debian 13 or Ubuntu 24.04 and newer, download the .deb and run the following from your download directory.
+
+```sh
+sudo apt install ./BunRun-linux-amd64.deb
+```
+
+Open Bun Run from the games menu or run `bunrun`. Use `sudo apt remove bunrun` to uninstall. Requires X11 or XWayland and OpenGL 3.3. Both desktop uninstallers leave your personal saves intact.
+
+## Controls
 
 | Action | Keys |
 | --- | --- |
@@ -44,7 +52,7 @@ On Windows with Visual Studio C++ build tools, use `dotnet publish -c Release -r
 
 From the source project with the .NET 10 SDK, clang and zlib development headers, run `dotnet publish -c Release -r linux-x64 -o dist/BunRun`. Raylib-cs 8.1.0 supplies the native raylib library. Art and effects are prebuilt. To regenerate them with the original clip, run `python3 tools/art.py` with FFmpeg, Pillow, NumPy and Lilita One installed at the font path in the script.
 
-Run `./BunRun --test` in a writable build directory for headless simulation checks. It writes route.bin next to the executable. Run `./BunRun --replay` to watch those inputs complete the level at normal speed. The Linux archive includes a tested route.
+Run `./BunRun --test` in a writable build directory for headless simulation checks. It writes route.bin next to the executable. Run `./BunRun --replay` to watch those inputs complete the level at normal speed. Both desktop installers include the tested route. Run `bunrun --replay` on Linux.
 
 ## Commentary
 
