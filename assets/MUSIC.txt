@@ -8,3 +8,18 @@ Check out my game audio portfolio: https://www.youtube.com/watch?v=tvY0FD_rCIo
 Homepage: https://juhanijunkala.com/
 
 If you need music or sound effects for your game, contact me: juhani.junkala@musician.org
+
+---
+Tracks in this game, all by Juhani Junkala and released under CC0 1.0:
+
+start.ogg   Stage 1         Chiptune Adventures      https://opengameart.org/content/4-chiptunes-adventure
+rush.ogg    Stage 2         Chiptune Adventures
+boss.ogg    Boss Fight      Chiptune Adventures
+select.ogg  Stage Select    Chiptune Adventures
+title.ogg   Title Screen    Retro Game Music Pack    https://opengameart.org/content/5-chiptunes-action
+cloud.ogg   Level 1         Retro Game Music Pack
+jungle.ogg  Level 2         Retro Game Music Pack
+prod.ogg    Level 3         Retro Game Music Pack
+ending.ogg  Ending          Retro Game Music Pack
+
+The Retro Game Music Pack tracks were converted from WAV to Ogg Vorbis and level-matched. Nothing else was changed.

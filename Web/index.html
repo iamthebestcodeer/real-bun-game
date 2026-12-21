@@ -1,15 +1,12 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Bun Run</title>
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10041c}
 body{color:white;display:flex;align-items:center;justify-content:center;font:bold 20px system-ui}
-#stage{position:relative;flex:none;width:min(100vw,181.8181818vh);height:min(55vw,100vh)}
-@supports(height:100dvh){
-  #stage{width:min(100dvw,181.8181818dvh);height:min(55dvw,100dvh)}
-}
-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;outline:none}
+#stage{position:fixed;inset:0}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
 button{position:absolute;color:#19052e;background:#7cf3ff;border:0;border-radius:18px;padding:16px 32px;font:inherit;box-shadow:0 6px #944fac;cursor:pointer}
 button:disabled{background:#ffdb58;cursor:wait}
 </style></head><body>

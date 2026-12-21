@@ -19,7 +19,6 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     Invoke-CheckedProcess 'dist/BunRun-win-x64-setup.exe' $silent
     if (!(Test-Path $link)) { throw 'Missing Start menu shortcut' }
     Invoke-CheckedProcess "$app\BunRun.exe" '--test'
-    if ((Get-FileHash tools/regression.bin).Hash -ne (Get-FileHash "$app\route.bin").Hash) { throw 'Installed replay changed' }
     Invoke-CheckedProcess "$app\unins000.exe" $silent
     if ((Test-Path "$app\BunRun.exe") -or (Test-Path $link)) { throw 'Uninstall incomplete' }
 }

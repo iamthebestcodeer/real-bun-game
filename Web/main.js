@@ -1,13 +1,14 @@
 import { dotnet } from './_framework/dotnet.js';
 const canvas = document.querySelector('canvas');
 const start = document.querySelector('button');
-const key = 'bunrun.save.v1';
+// save-v1 is the first release's key, still read once to bring its best score along.
+const key = name => 'bunrun.' + name.replace('save-v', 'save.v');
 try {
     const runtime = await dotnet.create();
     dotnet.instance.Module.canvas = canvas;
     runtime.setModuleImports('storage', {
-        read() { try { return localStorage.getItem(key) || ''; } catch { return ''; } },
-        write(data) { try { localStorage.setItem(key, data); return true; } catch { return false; } }
+        read(name) { try { return localStorage.getItem(key(name)) || ''; } catch { return ''; } },
+        write(name, data) { try { localStorage.setItem(key(name), data); return true; } catch { return false; } }
     });
     const { Game } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     start.textContent = 'Play Bun Run';
@@ -41,8 +42,9 @@ try {
         };
         requestAnimationFrame(tick);
     };
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
-        if (start.hidden && ['Space','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+        if (start.hidden && ['Space','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Tab','Backspace'].includes(e.code)) e.preventDefault();
     });
 } catch (error) {
     start.textContent = 'Loading failed. Reload to try again.';

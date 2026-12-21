@@ -12,7 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Raylib-cs" Version="8.1.0"/>
-    <Content Include="assets/**" CopyToOutputDirectory="PreserveNewest"/>
+    <Compile Remove="reference/**;dist/**"/>
+    <Content Include="assets/**" Exclude="assets/grid.png;assets/icon.svg" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
@@ -29,6 +30,6 @@
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <WasmExtraFilesToDeploy Include="Web/index.html" TargetPath="index.html"/>
     <WasmExtraFilesToDeploy Include="Web/main.js" TargetPath="main.js"/>
-    <WasmFilesToIncludeInFileSystem Include="assets/**/*.*" TargetPath="assets/%(RecursiveDir)%(Filename)%(Extension)"/>
+    <WasmFilesToIncludeInFileSystem Include="assets/**/*.*" Exclude="assets/grid.png;assets/icon.svg" TargetPath="assets/%(RecursiveDir)%(Filename)%(Extension)"/>
   </ItemGroup>
 </Project>

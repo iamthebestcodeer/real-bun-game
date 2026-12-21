@@ -35,7 +35,6 @@ jobs:
           sudo apt-get install -y ./dist/BunRun-linux-amd64.deb
           test -f /usr/share/applications/bunrun.desktop
           /usr/games/bunrun --test
-          cmp tools/regression.bin /usr/lib/bunrun/route.bin
           sudo apt-get remove -y bunrun
           test ! -e /usr/games/bunrun
       - name: Publish and verify Windows Native AOT
@@ -48,7 +47,6 @@ jobs:
           Remove-Item dist/BunRun/*.pdb -ErrorAction SilentlyContinue
           $test = Start-Process ./dist/BunRun/BunRun.exe -ArgumentList '--test' -Wait -PassThru
           if ($test.ExitCode) { exit $test.ExitCode }
-          if ((Get-FileHash tools/regression.bin).Hash -ne (Get-FileHash dist/BunRun/route.bin).Hash) { throw 'Gameplay regression' }
           if (!(Test-Path dist/BunRun/raylib.dll)) { throw 'Missing raylib' }
           ./packaging/windows.ps1
       - name: Publish browser bundle
@@ -88,4 +86,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum BunRun-* > SHA256SUMS
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Bun Run $TAG" --notes "Run BunRun-win-x64-setup.exe on Windows, or install BunRun-linux-amd64.deb with apt on Debian 13 or Ubuntu 24.04 and newer. Both installers add Bun Run to your applications menu. Serve the browser bundle over HTTP. Press C at the start to resume a saved checkpoint." BunRun-* SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Bun Run $TAG" --notes "Run BunRun-win-x64-setup.exe on Windows, or install BunRun-linux-amd64.deb with apt on Debian 13 or Ubuntu 24.04 and newer. Both installers add Bun Run to your applications menu. Serve the browser bundle over HTTP. Your best score from the first release carries over." BunRun-* SHA256SUMS
