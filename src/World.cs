@@ -10,22 +10,66 @@ partial class Game
     float Px => sim.prevX + (sim.x - sim.prevX) * blend;
     float Py => sim.prevY + (sim.y - sim.prevY) * blend;
     readonly Task<Image>[] coming = new Task<Image>[12];
+    // A backdrop on its way to the graphics card, a strip at a time.
+    Texture2D arriving; Image parcel; int arrivingAt = -1, strip; const int Strip = 128;
+    static string LayerFile(int i) => $"assets/bg/{(i % 3 == 0 ? "far" : i % 3 == 1 ? "mid" : "near")}{i / 3 + 1}.png";
     /// Starts unpacking a world's backdrops, so they are ready before they are drawn.
     void Fetch(int w)
     {
-        for (int n = 0, i = (w - 1) * 3; n < 3; n++, i++) if (back[i].Id == 0) coming[i] ??= Unpack($"assets/bg/{(n == 0 ? "far" : n == 1 ? "mid" : "near")}{w}.png");
+        for (int i = (w - 1) * 3; i < w * 3; i++) if (back[i].Id == 0 && i != arrivingAt && Here(LayerFile(i))) coming[i] ??= Unpack(LayerFile(i));
     }
+    /// In the browser some art and music arrives while the game is already running.
+#if BROWSER
+    static bool Here(string file) => File.Exists(file);
+#else
+    static bool Here(string file) => true;
+#endif
+    /// Hands one strip of an unpacked backdrop to the graphics card each frame. A whole one at once is a visible hitch.
+    void Pump()
+    {
+        if (arrivingAt >= 0) { Send(); return; }
+        for (int i = 0; i < 12; i++)
+        {
+            if (coming[i] is not { } task) continue;
+            if (task.Status == TaskStatus.Created) { task.RunSynchronously(); return; }
+            if (task.IsCompleted) { Receive(i); return; }
+        }
+    }
+    unsafe void Receive(int i)
+    {
+        parcel = Ready(coming[i]); coming[i] = null; arrivingAt = i; strip = 0;
+        arriving = new() { Id = Rlgl.LoadTexture(null, parcel.Width, parcel.Height, parcel.Format, 1), Width = parcel.Width, Height = parcel.Height, Mipmaps = 1, Format = parcel.Format };
+    }
+    unsafe void Send()
+    {
+        if (strip < parcel.Height)
+        {
+            int rows = Math.Min(Strip, parcel.Height - strip), stride = GetPixelDataSize(parcel.Width, 1, parcel.Format);
+            UpdateTextureRec(arriving, new Rectangle(0, strip, parcel.Width, rows), (byte*)parcel.Data + strip * stride); strip += rows; return;
+        }
+        UnloadImage(parcel); back[arrivingAt] = Smooth(arriving); SetTextureWrap(back[arrivingAt], TextureWrap.Repeat); arrivingAt = -1;
+    }
+    /// A backdrop that is needed now, finished on the spot if it is still on its way.
     Texture2D Layer(int w, int n)
     {
-        int i = (w - 1) * 3 + n;
-        if (back[i].Id == 0) { Fetch(w); back[i] = Upload(coming[i]); coming[i] = null; SetTextureWrap(back[i], TextureWrap.Repeat); }
+        int i = (w - 1) * 3 + n; if (back[i].Id != 0) return back[i];
+        if (i != arrivingAt)
+        {
+            Fetch(w); if (coming[i] == null) return Layer(1, n); // Still downloading.
+            while (arrivingAt >= 0) Send();
+            Receive(i);
+        }
+        while (arrivingAt >= 0) Send();
         return back[i];
     }
-    /// Only the current world's backdrops stay in memory.
-    void KeepLayers(int w)
+    /// Only the current world's backdrops stay in memory, and on the map its neighbours'.
+    void KeepLayers(int w, int around = 0)
     {
-        for (int i = 0; i < 12; i++) if (i / 3 != w - 1 && back[i].Id != 0) { UnloadTexture(back[i]); back[i] = default; }
-        Fetch(w);
+#if BROWSER
+        around = 0;
+#endif
+        for (int i = 0; i < 12; i++) if (Math.Abs(i / 3 - (w - 1)) > around && back[i].Id != 0) { UnloadTexture(back[i]); back[i] = default; }
+        Fetch(w); for (int k = 1; k <= around; k++) { if (w + k <= 4) Fetch(w + k); if (w - k >= 1) Fetch(w - k); }
     }
     void Backdrop(int w, float cx, float rise, float dim = 1)
     {

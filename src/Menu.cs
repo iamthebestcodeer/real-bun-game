@@ -115,7 +115,7 @@ partial class Game
     {
         if (to < 0 || to > 14 || to == mapAt) { Fx("deny", .4f); return; }
         Fx("move"); if (to / 3 != mapAt / 3) mapFlash = 1;
-        mapFrom = mapAt; mapAt = to; (hopX, hopY) = to / 3 != mapFrom / 3 ? (to > mapFrom ? -80 : VW + 80, 300) : (sim.x, sim.y); hopT = 0; squashV += 7; sim.face = to > mapFrom; if (visible) KeepLayers(MapWorld);
+        mapFrom = mapAt; mapAt = to; (hopX, hopY) = to / 3 != mapFrom / 3 ? (to > mapFrom ? -80 : VW + 80, 300) : (sim.x, sim.y); hopT = 0; squashV += 7; sim.face = to > mapFrom; if (visible) KeepLayers(MapWorld, 1);
     }
     void AnimateMenu(float dt)
     {
@@ -224,7 +224,7 @@ partial class Game
             }
         }
         Hint(touch ? "TAP TO BUY OR WEAR" : padUsed ? "A BUY OR WEAR     B BACK" : "ENTER BUY OR WEAR     ESC BACK"); if (touch && Button("BACK", 80, 40, 120, Pink, 48, 24)) Back();
-        if ((shopT -= GetFrameTime()) > 0) Label(shopNote, Stand().X, 250, 26, Pink);
+        if ((shopT -= frameT) > 0) Label(shopNote, Stand().X, 250, 26, Pink);
     }
     void Buy(int kind, int i, bool own, int price)
     {
@@ -286,7 +286,9 @@ partial class Game
     }
     void Resume() { Fx("back"); Go(Screen.Play); lag = 0; }
     void Again() { if (sim.L.Endless && !daily) Endless(false); else { screen = Screen.Play; Begin(sim.L.Endless ? Level.Shuffle(Today) : sim.L); Go(Screen.Play); } }
-    void Leave() { mapAt = sim.L.Endless ? daily ? 14 : 13 : sim.L.Index; if (visible) KeepLayers(MapWorld); Go(Screen.Levels); }
+    /// The world of the next level, ready before it is asked for.
+    void FetchNext() { if (visible && !sim.L.Endless && sim.L.Index < 11) Fetch(Level.All[sim.L.Index + 1].World); }
+    void Leave() { mapAt = sim.L.Endless ? daily ? 14 : 13 : sim.L.Index; if (visible) KeepLayers(MapWorld, 1); Go(Screen.Levels); }
 
     void ResultsScreen()
     {

@@ -167,6 +167,6 @@ partial class Game
         EndMode2D();
         if (left > 0) { DrawRectangle(0, 0, (int)left, h, Color.Black); DrawRectangle(w - (int)left, 0, (int)left + 1, h, Color.Black); }
         if (top > 0) { DrawRectangle(0, 0, w, (int)top, Color.Black); DrawRectangle(0, h - (int)top, w, (int)top + 1, Color.Black); }
-        if (into != null) EndTextureMode(); else EndDrawing();
+        if (into != null) EndTextureMode(); else Present();
     }
 }

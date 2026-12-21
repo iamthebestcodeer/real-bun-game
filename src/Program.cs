@@ -28,8 +28,10 @@ partial class Game
 #if BROWSER
     static Game web;
     [System.Runtime.InteropServices.JavaScript.JSExport]
-    public static void Tick(int width, int height)
+    public static void Tick(int width, int height, double at)
     {
+        // The browser says when this frame is for, which is steadier than reading a clock.
+        web.frameT = web.shown > 0 ? (float)Math.Clamp(at - web.shown, 0, .1) : 0; web.shown = at;
         bool Stale() => GetScreenWidth() != width || GetScreenHeight() != height;
         if (Stale())
         {
@@ -39,24 +41,24 @@ partial class Game
         }
         web.Frame();
     }
+    /// Takes in a song or backdrop that the page fetched after the game had started.
+    [System.Runtime.InteropServices.JavaScript.JSExport]
+    public static void Deliver(string file, byte[] data) => File.WriteAllBytes(file, data);
 #endif
     // The art is stored at three times game size. Mipmaps keep it clean in smaller windows.
-    static Texture2D Upload(Task<Image> art)
-    {
-        var image = art.Result; var texture = LoadTextureFromImage(image); UnloadImage(image); return Smooth(texture);
-    }
     static Texture2D Smooth(Texture2D texture) { GenTextureMipmaps(ref texture); SetTextureFilter(texture, TextureFilter.Trilinear); return texture; }
-    /// Unpacks a picture on another thread. The browser has only one, so it happens at once there.
+    /// Unpacks a picture on another thread. The browser has only one, so there it waits until Pump or Layer runs it.
 #if BROWSER
-    static Task<Image> Unpack(string file) => Task.FromResult(LoadImage(file));
+    static Task<Image> Unpack(string file) => new(() => LoadImage(file));
 #else
     static Task<Image> Unpack(string file) => Task.Run(() => LoadImage(file));
 #endif
+    static Image Ready(Task<Image> art) { if (art.Status == TaskStatus.Created) art.RunSynchronously(); return art.Result; }
     unsafe void LoadArt()
     {
         var (a, b) = (Unpack("assets/sheet.png"), Unpack("assets/world.png")); LoadPost(); visible = true;
         atlas = new() { Width = 4096, Height = 4096, Mipmaps = 1, Format = PixelFormat.UncompressedR8G8B8A8 }; atlas.Id = Rlgl.LoadTexture(null, 4096, 4096, atlas.Format, 1);
-        foreach (var (art, y) in new[] { (a, 0), (b, Below) }) { var image = art.Result; UpdateTextureRec(atlas, new Rectangle(0, y, image.Width, image.Height), image.Data); UnloadImage(image); }
+        foreach (var (art, y) in new[] { (a, 0), (b, Below) }) { var image = Ready(art); UpdateTextureRec(atlas, new Rectangle(0, y, image.Width, image.Height), image.Data); UnloadImage(image); }
         atlas = Smooth(atlas);
         // Plain shapes use a white spot of it, so they join the sprites around them in one draw call.
         SetShapesTexture(atlas, new Rectangle(Classic.Rects[43 * 4] + 52, Classic.Rects[43 * 4 + 1] + 52, 16, 16));
@@ -69,7 +71,7 @@ partial class Game
         InitWindow(1280, 704, "Bun Run");
 #else
         SetConfigFlags(ConfigFlags.ResizableWindow | ConfigFlags.VSyncHint);
-        InitWindow(1280, 704, "Bun Run"); SetWindowMinSize(640, 352); SetTargetFPS(240);
+        InitWindow(1280, 704, "Bun Run"); SetWindowMinSize(640, 352);
         if (set.Fullscreen) ToggleBorderlessWindowed();
 #endif
         SetExitKey(K.Null); LoadArt(); LoadAudio(); ToTitle();
@@ -97,7 +99,7 @@ partial class Game
 
     void Frame()
     {
-        float dt = Min(GetFrameTime(), .1f);
+        float dt = Min(frameT, .1f); if (visible) Pump();
         bool pad = IsGamepadAvailable(0); float ax = pad ? GetGamepadAxisMovement(0, GamepadAxis.LeftX) : 0, ay = pad ? GetGamepadAxisMovement(0, GamepadAxis.LeftY) : 0;
         if (pad && (Abs(ax) > .5f || Abs(ay) > .5f || GetGamepadButtonPressed() != 0)) { padUsed = true; touch = false; }
         if (GetKeyPressed() != 0) { padUsed = false; if (!holdTouch) touch = false; }
@@ -185,7 +187,7 @@ partial class Game
             case Screen.Settings: Fx("back"); SaveProgress(); todo = () => Go(overlayFrom, overlayFrom == Screen.Pause ? 2 : 3); break;
             case Screen.Credits: Fx("back"); todo = () => Go(Screen.Title, 4); break;
             case Screen.Pause: todo = Resume; break;
-            case Screen.Wardrobe: Cross(() => { if (back2 == Screen.Levels) { if (visible) KeepLayers(MapWorld); Go(Screen.Levels); } else ToTitle(); }); break;
+            case Screen.Wardrobe: Cross(() => { if (back2 == Screen.Levels) { if (visible) KeepLayers(MapWorld, 1); Go(Screen.Levels); } else ToTitle(); }); break;
             case Screen.Levels: Cross(ToTitle); break;
             case Screen.Results: Cross(Leave); break;
         }

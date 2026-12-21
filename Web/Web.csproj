@@ -26,7 +26,10 @@
     <Compile Include="../src/**/*.cs"/>
     <!-- wwwroot/assets links to ../assets. The files are copied into the game's own file system when it starts. -->
     <Content Remove="wwwroot/assets/grid.png;wwwroot/assets/icon.svg"/>
-    <Art Include="wwwroot/assets/**/*.*" Exclude="wwwroot/assets/grid.png;wwwroot/assets/icon.svg"/>
+    <!-- main.js fetches these after the game has started, so the first load is half the size. Keep its list the same. -->
+    <Late Include="wwwroot/assets/start.ogg;wwwroot/assets/rush.ogg;wwwroot/assets/jungle.ogg;wwwroot/assets/cloud.ogg;wwwroot/assets/prod.ogg;wwwroot/assets/boss.ogg;wwwroot/assets/ending.ogg"/>
+    <Late Include="wwwroot/assets/bg/*2.png;wwwroot/assets/bg/*3.png;wwwroot/assets/bg/*4.png"/>
+    <Art Include="wwwroot/assets/**/*.*" Exclude="wwwroot/assets/grid.png;wwwroot/assets/icon.svg;@(Late)"/>
     <WasmFilesToIncludeInFileSystem Include="@(Art->'assets/%(RecursiveDir)%(Filename)%(Extension)')"/>
   </ItemGroup>
 </Project>

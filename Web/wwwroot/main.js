@@ -23,7 +23,7 @@ try {
         new ResizeObserver(invalidate).observe(stage);
         document.addEventListener('fullscreenchange', invalidate);
         window.addEventListener('resize', invalidate);
-        const tick = () => {
+        const tick = at => {
             if (dirty || density !== window.devicePixelRatio) {
                 dirty = false;
                 density = window.devicePixelRatio || 1;
@@ -37,10 +37,20 @@ try {
                 canvas.style.removeProperty('width');
                 canvas.style.removeProperty('height');
             }
-            Game.Tick(width, height);
+            Game.Tick(width, height, at / 1000);
             requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
+        // The first world is enough to start with. The rest follows while the game runs, in the order it is needed.
+        const later = ['start.ogg', 'rush.ogg', ...[2, 3, 4].flatMap(w => ['far', 'mid', 'near'].map(n => `bg/${n}${w}.png`)), 'jungle.ogg', 'cloud.ogg', 'prod.ogg', 'boss.ogg', 'ending.ogg'];
+        for (const name of later) for (let tries = 0; tries < 5; tries++) {
+            try {
+                const reply = await fetch(`./assets/${name}`);
+                if (!reply.ok) throw new Error(`${name}: ${reply.status}`);
+                Game.Deliver(`assets/${name}`, new Uint8Array(await reply.arrayBuffer()));
+                break;
+            } catch (error) { console.warn(error); await new Promise(done => setTimeout(done, 2000 * (tries + 1))); }
+        }
     };
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {

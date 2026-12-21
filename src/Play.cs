@@ -140,10 +140,9 @@ partial class Game
         AnimateBun(dt); MoveParticles(dt); MoveCamera(dt);
         if (sim.L.Endless && screen == Screen.Play)
         {
-            // The scenery changes every 600 metres. Its art loads one layer at a time beforehand.
+            // The scenery changes every 600 metres. Its art arrives in small pieces beforehand.
             int next = sim.L.World % 4 + 1; float part = Distance % 600;
             if (part > 300 && visible) Fetch(next);
-            if (part > 420 && visible && back[(next - 1) * 3 + Math.Min(2, (int)(part - 420) / 40)].Id == 0) Layer(next, Math.Min(2, (int)(part - 420) / 40));
             int due = Distance / 600 % 4 + 1;
             if (due != sim.L.World) { sim.L.World = due; KeepLayers(due); kick = 1; hurtFlash = 0; Fx("tier"); Banner($"{Distance} M!"); Say(2, "love2", "nice3", "nice2"); }
             if (sim.deaths > 0 && screen == Screen.Play) { overT += dt; if (overT > 1.3f) Finish(); } else overT = 0;
@@ -176,6 +175,6 @@ partial class Game
             // First-time stars and golden buns pay for the wardrobe.
             bonus = 30 * (Stars(l) - stars) + 20 * (System.Numerics.BitOperations.PopCount((uint)r.Goldens) - buns);
         }
-        wallet = Math.Min(9999999, wallet + sim.coins + bonus); SaveProgress(); Go(Screen.Results);
+        wallet = Math.Min(9999999, wallet + sim.coins + bonus); SaveProgress(); Go(Screen.Results); FetchNext();
     }
 }

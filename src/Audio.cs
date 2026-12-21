@@ -3,25 +3,49 @@ using static Raylib_cs.Raylib;
 using static System.MathF;
 partial class Game
 {
-    bool audio, mute;
+    volatile bool audio; bool mute;
     readonly Dictionary<string, Sound> sounds = [];
     readonly Dictionary<string, float> heard = [];
     static readonly string[] effects = ["alarm", "back", "boom", "bossdie", "bosshit", "box", "coin", "crack", "crate", "dash", "deflect", "deny", "finish", "flag", "golden",
         "hit", "jump", "land", "laser", "move", "near", "orb", "ready", "respawn", "rush", "rushend", "select", "shot", "slam", "smash", "splash", "spring", "star", "stomp", "tier", "wall", "warn"];
     static readonly string[] songs = ["title", "select", "start", "jungle", "cloud", "prod", "rush", "boss", "ending"];
     readonly Music[] tracks = new Music[9]; readonly float[] levels = new float[9];
+    // What the mixer wants from each song. Below zero means stopped.
+    readonly float[] loud = new float[9], speed = new float[9]; readonly bool[] opened = new bool[9]; int lastSong; volatile bool leaving;
     void LoadAudio()
     {
-        InitAudioDevice(); audio = IsAudioDeviceReady(); if (!audio) return;
+        Array.Fill(loud, -1);
+#if BROWSER
+        OpenAudio();
+#else
+        // Sound loads while the title is already up. Afterwards this thread keeps the music fed, however long a frame takes.
+        new Thread(() => { OpenAudio(); while (audio && !leaving) { FeedMusic(); Thread.Sleep(5); } }) { IsBackground = true, Name = "Music" }.Start();
+#endif
+    }
+    void OpenAudio()
+    {
+        InitAudioDevice(); if (!IsAudioDeviceReady()) return;
 #if RECORD
         TapAudio();
 #endif
         foreach (string s in effects) sounds[s] = LoadSound($"assets/{s}.wav");
         foreach (var s in lines) voice[s.Key] = LoadSound($"assets/voice/{s.Key}.wav");
-        for (int i = 0; i < songs.Length; i++) tracks[i] = LoadMusicStream($"assets/{songs[i]}.ogg");
+        audio = true;
+    }
+    void FeedMusic()
+    {
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            float v = Volatile.Read(ref loud[i]);
+            if (v < 0) { if (opened[i] && IsMusicStreamPlaying(tracks[i])) StopMusicStream(tracks[i]); continue; }
+            if (!opened[i]) { tracks[i] = LoadMusicStream($"assets/{songs[i]}.ogg"); opened[i] = true; }
+            SetMusicVolume(tracks[i], v); SetMusicPitch(tracks[i], speed[i]);
+            if (!IsMusicStreamPlaying(tracks[i])) PlayMusicStream(tracks[i]);
+            UpdateMusicStream(tracks[i]);
+        }
     }
     /// Goes quiet and leaves the device to the system. Closing it can hang forever when an ALSA device has stalled.
-    void CloseAudio() { if (audio) { Hush(); SetMasterVolume(0); } }
+    void CloseAudio() { leaving = true; if (audio) { Hush(); SetMasterVolume(0); } }
     void Fx(string name, float volume = 1, float pitch = 1, float px = float.NaN)
     {
         if (!audio || mute || set.Sound <= 0 || Demo && name is not ("move" or "select" or "back")) return;
@@ -49,17 +73,18 @@ partial class Game
     void MixMusic(float dt)
     {
         if (!audio) return;
-        int active = Array.IndexOf(songs, Song()); duck = Math.Clamp(duck + dt * (speaking != null || duckHold > 0 ? 18 : -2), 0, 1);
+        int active = Array.IndexOf(songs, Song()); if (Here($"assets/{songs[active]}.ogg")) lastSong = active; else active = lastSong; duck = Math.Clamp(duck + dt * (speaking != null || duckHold > 0 ? 18 : -2), 0, 1);
         for (int i = 0; i < tracks.Length; i++)
         {
             levels[i] += Math.Clamp((i == active ? 1 : 0) - levels[i], -dt * .9f, dt * .9f);
-            if (levels[i] <= 0 && i != active) { if (IsMusicStreamPlaying(tracks[i])) StopMusicStream(tracks[i]); continue; }
+            if (levels[i] <= 0 && i != active) { Volatile.Write(ref loud[i], -1); continue; }
             float v = Sqrt(levels[i]) * set.Music * (mute ? 0 : 1) * (screen == Screen.Pause || overlayFrom == Screen.Pause ? .2f : .62f - .27f * duck);
             if (sim.dead > 0) v *= .6f;
-            SetMusicVolume(tracks[i], v); SetMusicPitch(tracks[i], screen == Screen.Play ? 1 + .055f * rushMix - (sim.dead > 0 ? .12f : 0) : 1);
-            if (!IsMusicStreamPlaying(tracks[i])) PlayMusicStream(tracks[i]);
-            UpdateMusicStream(tracks[i]);
+            speed[i] = screen == Screen.Play ? 1 + .055f * rushMix - (sim.dead > 0 ? .12f : 0) : 1; Volatile.Write(ref loud[i], v);
         }
+#if BROWSER
+        FeedMusic();
+#endif
     }
 
     // The narrator. Every clip is his recorded voice; the numbered ones are cut-up, pitched and echoed takes of it.
