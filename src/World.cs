@@ -9,29 +9,45 @@ partial class Game
     readonly Texture2D[] back = new Texture2D[12];
     float Px => sim.prevX + (sim.x - sim.prevX) * blend;
     float Py => sim.prevY + (sim.y - sim.prevY) * blend;
+    readonly Task<Image>[] coming = new Task<Image>[12];
+    /// Starts unpacking a world's backdrops, so they are ready before they are drawn.
+    void Fetch(int w)
+    {
+        for (int n = 0, i = (w - 1) * 3; n < 3; n++, i++) if (back[i].Id == 0) coming[i] ??= Unpack($"assets/bg/{(n == 0 ? "far" : n == 1 ? "mid" : "near")}{w}.png");
+    }
     Texture2D Layer(int w, int n)
     {
         int i = (w - 1) * 3 + n;
-        if (back[i].Id == 0)
-        {
-            back[i] = Load($"assets/bg/{(n == 0 ? "far" : n == 1 ? "mid" : "near")}{w}.png"); SetTextureWrap(back[i], TextureWrap.Repeat);
-        }
+        if (back[i].Id == 0) { Fetch(w); back[i] = Upload(coming[i]); coming[i] = null; SetTextureWrap(back[i], TextureWrap.Repeat); }
         return back[i];
     }
     /// Only the current world's backdrops stay in memory.
     void KeepLayers(int w)
     {
         for (int i = 0; i < 12; i++) if (i / 3 != w - 1 && back[i].Id != 0) { UnloadTexture(back[i]); back[i] = default; }
+        Fetch(w);
     }
     void Backdrop(int w, float cx, float rise, float dim = 1)
     {
+        bool once = layers.Id > 0; Span<Vector4> place = stackalloc Vector4[3], tint = stackalloc Vector4[3];
         for (int n = 0; n < 3; n++)
         {
             float k = VH / 704 * (1.06f + n * .05f), par = n switch { 0 => .06f, 1 => .2f, _ => .42f }, span = 1408 * k;
             var c = n == 1 && w == 2 ? new Color(150, 170, 165, 255) : n == 1 && w == 4 ? new Color(205, 180, 190, 255) : White;
             c = Lerp(Color.Black, c, dim); c.A = 255;
+            if (once)
+            {
+                // Where the corners of the view fall on this layer.
+                float top = VH * (k / VH * 704 - 1) * (1 - rise); place[n] = new(Snap(cx * par) % span / span, top / (704 * k), VW / span, VH / (704 * k)); tint[n] = ColorNormalize(c); continue;
+            }
             DrawTexturePro(Layer(w, n), new Rectangle(Snap(cx * par) % span / span * 2048, 0, VW / span * 2048, 1024), new Rectangle(0, -(VH * (k / VH * 704 - 1)) * (1 - rise), VW, 704 * k), Vector2.Zero, 0, c);
         }
+        if (!once) return;
+        // All three in one pass. Stacking them cost more than the rest of the frame together.
+        var far = Layer(w, 0); Texture2D mid = Layer(w, 1), near = Layer(w, 2); Rlgl.DrawRenderBatchActive(); Rlgl.DisableColorBlend(); BeginShaderMode(layers);
+        SetShaderValueV(layers, uPlace, place, ShaderUniformDataType.Vec4, 3); SetShaderValueV(layers, uTint, tint, ShaderUniformDataType.Vec4, 3);
+        SetShaderValueTexture(layers, uMid, mid); SetShaderValueTexture(layers, uNear, near);
+        DrawTexturePro(far, new Rectangle(0, 0, far.Width, far.Height), new Rectangle(0, 0, VW, VH), Vector2.Zero, 0, White); EndShaderMode(); Rlgl.EnableColorBlend();
     }
     void MoveCamera(float dt, bool cut = false)
     {
@@ -180,7 +196,7 @@ partial class Game
             }
             int id = 24, i = id * 4, part = (c % 3 + 3) % 3; float wave = 2 * Sin(now * 5 + c * .9f);
             if (c % 3 == 0) Glow(x + 72, y + 46, 266, l.World == 2 ? new Color(40, 255, 150, 110) : new Color(255, 16, 65, 149));
-            DrawTexturePro(sheet, new Rectangle(Classic.Rects[i] + part * 144, Classic.Rects[i + 1], 144, 270), new Rectangle(x, y + wave, 48.05f, 90), Vector2.Zero, 0, l.World == 2 ? new Color(120, 255, 130, 255) : White);
+            DrawTexturePro(atlas, new Rectangle(Classic.Rects[i] + part * 144, Classic.Rects[i + 1], 144, 270), new Rectangle(x, y + wave, 48.05f, 90), Vector2.Zero, 0, l.World == 2 ? new Color(120, 255, 130, 255) : White);
             if (y + 88 < VH) Box(x, y + 88 + wave, 48.05f, VH - y, l.World == 2 ? new Color(16, 110, 72, 255) : new Color(29, 127, 147, 255));
         }
     }

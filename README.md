@@ -55,7 +55,7 @@ Progress saves by itself after every level. Desktop builds use `BunRun/save-v2.t
 
 ## Development
 
-With the .NET 10 SDK, clang and zlib development headers, run `dotnet publish -c Release -r linux-x64 -o dist/BunRun`. On Windows with Visual Studio C++ build tools, use `-r win-x64`. For WebAssembly run `dotnet workload install wasm-tools`, then `dotnet publish -c Release -r browser-wasm --self-contained`. The site is in `bin/Release/net10.0/browser-wasm/AppBundle`.
+With the .NET 11 SDK, clang and zlib development headers, run `dotnet publish -c Release -r linux-x64 -o dist/BunRun`. On Windows with Visual Studio C++ build tools, use `-r win-x64`. For WebAssembly run `dotnet workload install wasm-tools`, then `dotnet publish Web -c Release`, which compiles the C# to WebAssembly ahead of time and takes about a minute. The site is in `Web/bin/Release/net11.0/publish/wwwroot`.
 
 | File | What it does |
 | --- | --- |
@@ -66,7 +66,7 @@ With the .NET 10 SDK, clang and zlib development headers, run `dotnet publish -c
 | `src/Audio.cs`, `src/Save.cs` | Music, effects and narrator, progress and ghosts |
 | `src/Bot.cs`, `src/Tests.cs` | A solver that proves levels can be finished, and the tests |
 
-`BunRun --test` runs without a window. It replays a real run of every course, boss and golden bun, checks the first release's course still finishes in exactly 5,320 steps, and tests moves and saves. `BunRun --replay` plays that original run on screen. `BunRun --unlock` opens every level.
+`BunRun --test` runs without a window. It replays a real run of every course, boss and golden bun, checks the first release's course still finishes in exactly 5,320 steps, and tests moves and saves. `BunRun --replay` plays that original run on screen. `BunRun --unlock` opens every level. A build with `-p:Record=true` also has `--bench 1-1 4-3`, which times drawing.
 
 After editing `assets/levels.txt`, run `tools/solve.sh` to prove everything can still be reached and store the new routes. `tools/art.py` and `tools/world.py` draw the sprites and scenery, and `tools/sound.py` makes the effects and narrator remixes. `tools/record.sh 1-3 out.mp4` films a level.
 

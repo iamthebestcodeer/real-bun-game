@@ -1,0 +1,32 @@
+<!-- The browser version. Needs the wasm-tools workload: dotnet publish Web -c Release -->
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>BunRun</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- Mono compiles C# to WebAssembly ahead of time. Without that the browser interprets it. -->
+    <UseMonoRuntime>true</UseMonoRuntime>
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <PublishTrimmed>true</PublishTrimmed>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <CompressionEnabled>false</CompressionEnabled>
+    <EmccFlags>$(EmccFlags) -sALLOW_MEMORY_GROWTH=1</EmccFlags>
+    <EmccLinkOptimizationFlag>-O2</EmccLinkOptimizationFlag>
+    <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+    <WasmInitialHeapSize>100663296</WasmInitialHeapSize>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Raylib-cs" Version="8.1.0"/>
+    <Compile Include="../src/**/*.cs"/>
+    <!-- wwwroot/assets links to ../assets. The files are copied into the game's own file system when it starts. -->
+    <Content Remove="wwwroot/assets/grid.png;wwwroot/assets/icon.svg"/>
+    <Art Include="wwwroot/assets/**/*.*" Exclude="wwwroot/assets/grid.png;wwwroot/assets/icon.svg"/>
+    <WasmFilesToIncludeInFileSystem Include="@(Art->'assets/%(RecursiveDir)%(Filename)%(Extension)')"/>
+  </ItemGroup>
+</Project>

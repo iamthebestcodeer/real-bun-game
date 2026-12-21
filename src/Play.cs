@@ -142,7 +142,8 @@ partial class Game
         {
             // The scenery changes every 600 metres. Its art loads one layer at a time beforehand.
             int next = sim.L.World % 4 + 1; float part = Distance % 600;
-            if (part > 420 && back[(next - 1) * 3 + Math.Min(2, (int)(part - 420) / 40)].Id == 0) Layer(next, Math.Min(2, (int)(part - 420) / 40));
+            if (part > 300 && visible) Fetch(next);
+            if (part > 420 && visible && back[(next - 1) * 3 + Math.Min(2, (int)(part - 420) / 40)].Id == 0) Layer(next, Math.Min(2, (int)(part - 420) / 40));
             int due = Distance / 600 % 4 + 1;
             if (due != sim.L.World) { sim.L.World = due; KeepLayers(due); kick = 1; hurtFlash = 0; Fx("tier"); Banner($"{Distance} M!"); Say(2, "love2", "nice3", "nice2"); }
             if (sim.deaths > 0 && screen == Screen.Play) { overT += dt; if (overT > 1.3f) Finish(); } else overT = 0;

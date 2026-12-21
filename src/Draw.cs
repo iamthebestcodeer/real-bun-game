@@ -7,7 +7,8 @@ partial class Game
     static readonly Color White = Color.White, Gold = new(255, 217, 66, 255), Pink = new(255, 61, 115, 255), Blue = new(112, 241, 255, 255),
         Mint = new(124, 245, 160, 255), Dim = new(190, 178, 226, 255), Ink = new(15, 5, 32, 255), Orange = new(255, 150, 50, 255);
     static readonly Color[] TierColor = [Dim, Mint, Blue, Gold, Orange, Pink];
-    Texture2D sheet, world;
+    /// One texture holds sheet.png and, below it, world.png. Nearly everything can then be drawn without changing textures.
+    Texture2D atlas; const int Below = 2048;
     /// Logical size of the visible area. Height is 704 on wide screens; width is 1280 on tall ones.
     float scale = 1, VW = 1280, VH = 704;
     float Snap(float v) => Round(v * scale) / scale;
@@ -18,7 +19,7 @@ partial class Game
     void Sprite(int id, float x, float y, float w, float h, Color? color = null, float angle = 0, bool flip = false)
     {
         var rects = id < 200 ? Classic.Rects : Art.Rects; int i = (id < 200 ? id : id - 200) * 4;
-        DrawTexturePro(id < 200 ? sheet : world, new Rectangle(rects[i], rects[i + 1], flip ? -rects[i + 2] : rects[i + 2], rects[i + 3]),
+        DrawTexturePro(atlas, new Rectangle(rects[i], rects[i + 1] + (id < 200 ? 0 : Below), flip ? -rects[i + 2] : rects[i + 2], rects[i + 3]),
             new Rectangle(x + w / 2, y + h / 2, w, h), new Vector2(w / 2, h / 2), angle, color ?? White);
     }
     /// Draws a sprite at its natural size, centred.
@@ -35,12 +36,12 @@ partial class Game
     /// Rounded panel from nine slices of one sprite.
     void Panel(float x, float y, float w, float h, Color col, float r = 20)
     {
-        int i = (Art.Panel - 200) * 4; float sx = Art.Rects[i] + 6, sy = Art.Rects[i + 1] + 6; const float s = 54, m = 96, thin = 8;
+        int i = (Art.Panel - 200) * 4; float sx = Art.Rects[i] + 6, sy = Art.Rects[i + 1] + Below + 6; const float s = 54, m = 96, thin = 8;
         r = Min(r, Min(w, h) / 2);
         for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++)
             {
                 float dw = a == 1 ? w - 2 * r : r, dh = b == 1 ? h - 2 * r : r; if (dw <= 0 || dh <= 0) continue;
-                DrawTexturePro(world, new Rectangle(sx + (a == 0 ? 0 : a == 1 ? s + m / 2 : s + m), sy + (b == 0 ? 0 : b == 1 ? s + m / 2 : s + m), a == 1 ? thin : s, b == 1 ? thin : s),
+                DrawTexturePro(atlas, new Rectangle(sx + (a == 0 ? 0 : a == 1 ? s + m / 2 : s + m), sy + (b == 0 ? 0 : b == 1 ? s + m / 2 : s + m), a == 1 ? thin : s, b == 1 ? thin : s),
                     new Rectangle(x + (a == 0 ? 0 : a == 1 ? r : w - r), y + (b == 0 ? 0 : b == 1 ? r : h - r), dw, dh), Vector2.Zero, 0, col);
             }
     }
@@ -75,9 +76,9 @@ partial class Game
     static string Clock(float t) => t >= 60 ? $"{(int)t / 60}:{(int)t % 60:D2}.{(int)(t * 100) % 100:D2}" : $"{(int)t}.{(int)(t * 100) % 100:D2}";
 
     // Glow pass: bright, colourful pixels bleed light. White Bun and clouds stay crisp.
-    Shader bright, blur, grade;
+    Shader bright, blur, grade, layers;
     RenderTexture2D scene, half, half2;
-    int uDir, uKick, uGlow, uBloom, uRush, uTime;
+    int uDir, uKick, uGlow, uBloom, uRush, uTime, uPlace, uTint, uMid, uNear;
     bool post;
     float kick;
 #if BROWSER
@@ -85,8 +86,22 @@ partial class Game
 #else
     const string Head = "#version 330\nin vec2 fragTexCoord;\nin vec4 fragColor;\nuniform sampler2D texture0;\nout vec4 O;\n#define T texture\n";
 #endif
+#if BROWSER
+    const string VertexHead = "#version 100\nattribute vec3 vertexPosition;\nattribute vec2 vertexTexCoord;\n#define V varying\n", LayerHead = "#version 100\nprecision highp float;\n#define V varying\n#define T texture2D\n#define O gl_FragColor\n";
+#else
+    const string VertexHead = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\n#define V out\n", LayerHead = "#version 330\nout vec4 O;\n#define V in\n#define T texture\n";
+#endif
     void LoadPost()
     {
+        layers = LoadShaderFromMemory(VertexHead + """
+            uniform mat4 mvp; uniform vec4 place[3]; V vec2 a; V vec2 b; V vec2 c;
+            void main(){ vec2 u=vertexTexCoord; a=place[0].xy+u*place[0].zw; b=place[1].xy+u*place[1].zw; c=place[2].xy+u*place[2].zw; gl_Position=mvp*vec4(vertexPosition,1.); }
+            """, LayerHead + """
+            uniform sampler2D texture0; uniform sampler2D middle; uniform sampler2D near; uniform vec4 tint[3]; V vec2 a; V vec2 b; V vec2 c;
+            void main(){ vec4 m=T(middle,b), n=T(near,c); vec3 p=T(texture0,a).rgb*tint[0].rgb; p=mix(p,m.rgb*tint[1].rgb,m.a); O=vec4(mix(p,n.rgb*tint[2].rgb,n.a),1.); }
+            """);
+        if (layers.Id == Rlgl.GetShaderIdDefault()) layers = default;
+        uPlace = GetShaderLocation(layers, "place"); uTint = GetShaderLocation(layers, "tint"); uMid = GetShaderLocation(layers, "middle"); uNear = GetShaderLocation(layers, "near");
         bright = LoadShaderFromMemory(null, Head + """
             void main(){ vec3 c=T(texture0,fragTexCoord).rgb; float hi=max(c.r,max(c.g,c.b)), lo=min(c.r,min(c.g,c.b)); float sat=(hi-lo)/max(hi,.001);
             O=vec4(c*smoothstep(.55,1.,hi)*(.12+.88*sat),1.); }
@@ -98,7 +113,7 @@ partial class Game
             """);
         grade = LoadShaderFromMemory(null, Head + """
             uniform sampler2D bloom; uniform float kick; uniform float glow; uniform float rush; uniform float time;
-            void main(){ vec2 u=fragTexCoord, d=u-.5; float k=kick*.012+rush*.0016; vec3 c=vec3(T(texture0,u+d*k).r,T(texture0,u).g,T(texture0,u-d*k).b);
+            void main(){ vec2 u=fragTexCoord, d=u-.5; float k=kick*.012+rush*.0016; vec3 c=T(texture0,u).rgb; if(k>0.){ c.r=T(texture0,u+d*k).r; c.b=T(texture0,u-d*k).b; }
             c+=T(bloom,u).rgb*glow; float v=dot(d,d); c*=1.-v*.42; c+=rush*v*.55*(.5+.5*cos(time*5.+vec3(0.,2.1,4.2)+u.x*5.));
             float g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,1.06); O=vec4(c,1.); }
             """);
@@ -127,7 +142,8 @@ partial class Game
                 scene = Target(w, h); half = Target(Math.Max(1, w / 5), Math.Max(1, h / 5)); half2 = Target(half.Texture.Width, half.Texture.Height);
             }
             BeginTextureMode(scene); ClearBackground(Color.Black); BeginMode2D(view); Scene(); EndMode2D(); EndTextureMode();
-            int bw = half.Texture.Width, bh = half.Texture.Height;
+            // These passes replace every pixel, so there is nothing to blend with.
+            int bw = half.Texture.Width, bh = half.Texture.Height; Rlgl.DisableColorBlend();
             BeginTextureMode(half); BeginShaderMode(bright); Blit(scene, bw, bh); EndShaderMode(); EndTextureMode();
             for (int i = 0; i < 2; i++)
             {
@@ -143,7 +159,7 @@ partial class Game
         {
             SetShaderValue(grade, uKick, kick, ShaderUniformDataType.Float); SetShaderValue(grade, uGlow, .62f, ShaderUniformDataType.Float);
             SetShaderValue(grade, uRush, rushMix, ShaderUniformDataType.Float); SetShaderValue(grade, uTime, now % 100, ShaderUniformDataType.Float);
-            BeginShaderMode(grade); SetShaderValueTexture(grade, uBloom, half.Texture); Blit(scene, w, h); EndShaderMode();
+            BeginShaderMode(grade); SetShaderValueTexture(grade, uBloom, half.Texture); Blit(scene, w, h); EndShaderMode(); Rlgl.EnableColorBlend();
         }
         BeginMode2D(view);
         if (!fancy) Scene();

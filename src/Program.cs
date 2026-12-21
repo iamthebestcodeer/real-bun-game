@@ -20,6 +20,7 @@ partial class Game
 #if RECORD
         if (args.Length > 1 && args[0] == "--solve") { foreach (var a in args.Skip(1)) Solve(a); return; }
         if (args.Length > 1 && args[0] == "--film") { new Game { readOnly = true, seed = 7 }.Film(args[1]); return; }
+        if (args.Length > 1 && args[0] == "--bench") { new Game { readOnly = true, seed = 7 }.Bench(args[1..]); return; }
         if (args.Length > 1 && args[0] == "--shot") { new Game { readOnly = true, seed = 7 }.Shots(args[1..]); return; }
 #endif
         var game = new Game { everything = args.Contains("--unlock"), touch = args.Contains("--touch") }; game.LoadProgress(); int at = Array.IndexOf(args, "--replay"); game.Run(at < 0 ? null : args.ElementAtOrDefault(at + 1) ?? "original");
@@ -40,12 +41,26 @@ partial class Game
     }
 #endif
     // The art is stored at three times game size. Mipmaps keep it clean in smaller windows.
-    static Texture2D Load(string file)
+    static Texture2D Upload(Task<Image> art)
     {
-        var texture = LoadTexture(file); GenTextureMipmaps(ref texture); SetTextureFilter(texture, TextureFilter.Trilinear);
-        return texture;
+        var image = art.Result; var texture = LoadTextureFromImage(image); UnloadImage(image); return Smooth(texture);
     }
-    void LoadArt() { sheet = Load("assets/sheet.png"); world = Load("assets/world.png"); LoadPost(); visible = true; }
+    static Texture2D Smooth(Texture2D texture) { GenTextureMipmaps(ref texture); SetTextureFilter(texture, TextureFilter.Trilinear); return texture; }
+    /// Unpacks a picture on another thread. The browser has only one, so it happens at once there.
+#if BROWSER
+    static Task<Image> Unpack(string file) => Task.FromResult(LoadImage(file));
+#else
+    static Task<Image> Unpack(string file) => Task.Run(() => LoadImage(file));
+#endif
+    unsafe void LoadArt()
+    {
+        var (a, b) = (Unpack("assets/sheet.png"), Unpack("assets/world.png")); LoadPost(); visible = true;
+        atlas = new() { Width = 4096, Height = 4096, Mipmaps = 1, Format = PixelFormat.UncompressedR8G8B8A8 }; atlas.Id = Rlgl.LoadTexture(null, 4096, 4096, atlas.Format, 1);
+        foreach (var (art, y) in new[] { (a, 0), (b, Below) }) { var image = art.Result; UpdateTextureRec(atlas, new Rectangle(0, y, image.Width, image.Height), image.Data); UnloadImage(image); }
+        atlas = Smooth(atlas);
+        // Plain shapes use a white spot of it, so they join the sprites around them in one draw call.
+        SetShapesTexture(atlas, new Rectangle(Classic.Rects[43 * 4] + 52, Classic.Rects[43 * 4 + 1] + 52, 16, 16));
+    }
     /// With the name of a course, plays its recorded run and quits.
     void Run(string replay)
     {

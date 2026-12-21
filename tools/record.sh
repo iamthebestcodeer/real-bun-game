@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render a tested run with the current art, without sound: tools/record.sh COURSE OUTPUT.mp4
-# COURSE is 1-1 to 4-3 or original. Needs a display (or a private virtual one), FFmpeg and the .NET 10 SDK.
+# COURSE is 1-1 to 4-3 or original. Needs a display (or a private virtual one), FFmpeg and the .NET 11 SDK.
 set -euo pipefail
 course=$1; out=$(realpath "$2")
 cd "$(dirname "$0")/.."
