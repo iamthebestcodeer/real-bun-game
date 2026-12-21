@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 version=${1:?Specify a release version}
 dpkg --validate-version "$version"
 root=$(mktemp -d)
+chmod 755 "$root"
 trap 'rm -rf "$root"' EXIT
 app=$root/usr/lib/bunrun
 install -Dm755 dist/BunRun/BunRun "$app/BunRun"

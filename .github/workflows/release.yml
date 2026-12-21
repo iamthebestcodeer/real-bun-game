@@ -34,7 +34,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ./dist/BunRun-linux-amd64.deb
           test -f /usr/share/applications/bunrun.desktop
-          sudo chown "$USER" /usr/lib/bunrun/route.bin
           /usr/games/bunrun --test
           cmp tools/regression.bin /usr/lib/bunrun/route.bin
           sudo apt-get remove -y bunrun

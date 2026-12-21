@@ -79,6 +79,7 @@ partial class Game
         Check(won && checkpoint == 2 && lives >= 3 && score > 1730, "finish without damage");
         Check(before == 36 && path.Count == 5320 && score == 11030, "original timing and score");
         Console.WriteLine($"{before} jumps, {path.Count / 120f:F2}s, {score} points");
-        File.WriteAllBytes("route.bin", path.ToArray());
+        if (!File.Exists("route.bin") || !path.SequenceEqual(File.ReadAllBytes("route.bin")))
+            File.WriteAllBytes("route.bin", path.ToArray());
     }
 }
