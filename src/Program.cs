@@ -19,6 +19,8 @@ partial class Game
         if (args.Contains("--test")) { Test(); return; }
 #if RECORD
         if (args.Length > 1 && args[0] == "--solve") { foreach (var a in args.Skip(1)) Solve(a); return; }
+        if (args.Length > 2 && args[0] == "--scout") { new Game { readOnly = true, seed = 7 }.Scout(args[1], args[2]); return; }
+        if (args.Length > 1 && args[0] == "--trailer") { if (args.Contains("--short")) Shorten(); new Game { readOnly = true, seed = 7 }.Trailer(args[1], args.Skip(2).FirstOrDefault(a => a != "--short") ?? ""); return; }
         if (args.Length > 1 && args[0] == "--film") { new Game { readOnly = true, seed = 7 }.Film(args[1]); return; }
         if (args.Length > 1 && args[0] == "--bench") { new Game { readOnly = true, seed = 7 }.Bench(args[1..]); return; }
         if (args.Length > 1 && args[0] == "--shot") { new Game { readOnly = true, seed = 7 }.Shots(args[1..]); return; }
@@ -184,8 +186,8 @@ partial class Game
     {
         switch (screen)
         {
-            case Screen.Settings: Fx("back"); SaveProgress(); todo = () => Go(overlayFrom, overlayFrom == Screen.Pause ? 2 : 3); break;
-            case Screen.Credits: Fx("back"); todo = () => Go(Screen.Title, 4); break;
+            case Screen.Settings: Fx("back"); SaveProgress(); todo = () => Go(overlayFrom, overlayFrom == Screen.Pause ? 2 : 4); break;
+            case Screen.Credits: Fx("back"); todo = () => Go(Screen.Title, 5); break;
             case Screen.Pause: todo = Resume; break;
             case Screen.Wardrobe: Cross(() => { if (back2 == Screen.Levels) { if (visible) KeepLayers(MapWorld, 1); Go(Screen.Levels); } else ToTitle(); }); break;
             case Screen.Levels: Cross(ToTitle); break;

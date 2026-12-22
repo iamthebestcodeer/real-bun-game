@@ -48,6 +48,9 @@ partial class Game
     void CloseAudio() { leaving = true; if (audio) { Hush(); SetMasterVolume(0); } }
     void Fx(string name, float volume = 1, float pitch = 1, float px = float.NaN)
     {
+#if RECORD
+        if (cues != null) { Cue(name, volume, pitch, px); return; }
+#endif
         if (!audio || mute || set.Sound <= 0 || Demo && name is not ("move" or "select" or "back")) return;
         // The same effect twice within a frame or two only gets louder, not better.
         if (heard.TryGetValue(name, out float last) && now - last < .03f) return;
