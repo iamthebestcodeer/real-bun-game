@@ -13,10 +13,15 @@ partial class Game
     {
         sim = new Sim(l) { Events = [], assist = set.Assist }; tainted = set.Assist; tape.Clear(); sim.lives = 3;
         ghost = null; ghostAt = 0; var r = Rec(l);
-        if (!l.Endless && screen != Screen.Title && r.Ghost.Length > 0) { ghostKeys = Expand(r.Ghost); ghost = new Sim(l); }
+        if (!l.Endless && screen != Screen.Title && r.Ghost.Length > 0) 
+        {
+            // A course may have changed since the best run was saved. A ghost that would no longer make it is dropped.
+            ghostKeys = Expand(r.Ghost); var check = new Sim(l); foreach (byte key in ghostKeys) check.Step(In.Unpack(key));
+            if (check.won) ghost = new Sim(l); else r.Ghost = [];
+        }
         Hush(); rested.Clear(); coinRun = 0; Array.Clear(bits); Array.Clear(popups); Array.Clear(after);
         won = deathT = hold = shakeT = kick = rushMix = springT = tierT = hurtFlash = hypeShown = scoreShown = bannerT = 0; slow = 1; cardT = 2.6f; squash = squashV = 0;
-        newBest = newRecord = false; worldShown = l.World; jump = dash = rushKey = false; lag = 0; blend = 1;
+        newBest = newRecord = false; leg = 0; worldShown = l.World; jump = dash = rushKey = false; lag = 0; blend = 1;
         if (visible) KeepLayers(l.World);
         PlaceTail(); MoveCamera(0, true);
     }
@@ -32,6 +37,7 @@ partial class Game
         if (sim.started && sim.grounded && Abs(sim.vx) > 200 && sim.tick % 9 == 0) Emit(0, sim.x - 22 * Sign(sim.vx), sim.y - 3, 1, sim.L.World == 3 ? White : new Color(190, 170, 240, 255), 40, 9, .35f, -60, 20);
         if (sim.wallT > 0 && !sim.grounded && sim.vy > 100 && sim.tick % 7 == 0) Emit(0, sim.x + sim.wallSide * 20, sim.y - 20, 1, White, 40, 7, .3f, -60, 20);
         if (sim.rush > 0 && sim.tick % 4 == 0) Emit(1, sim.x - 20, sim.y - Rnd(10, 70), 1, Hue(now * 400), 90, 13, .5f, 100, 20);
+        if (sim.Heat > .15f && sim.grounded && Abs(sim.vx) > 500 && sim.tick % 5 == 0) Emit(1, sim.x - 18 * Sign(sim.vx), sim.y - 6, 1 + (int)(sim.Heat * 2), rand.Next(2) == 0 ? Orange : Gold, 130, 10 + 6 * sim.Heat, .4f, -260, 60);
         if (sim.slam && sim.tick % 4 == 0) Emit(2, sim.x + Rnd(-18, 18), sim.y - 50, 1, BandColor, 40, 9, .25f, 0, 100);
     }
     void Shake(float amount, float zap = 0) { shakeT = Max(shakeT, amount); kick = Max(kick, zap); }
@@ -77,6 +83,7 @@ partial class Game
                     float wait = speaking != null ? speakT + .1f : 0; Say(2, "bun"); if (speaking == "bun" || queued == "bun") Later(wait + Length("bun") + .3f, 2, "move");
                 }
                 break;
+            case Ev.ExtraLife: Fx("star"); coinT = .3f; Ring(x, y, 200, Mint, .5f); Emit(1, x, y, 26, Mint, 480, 13, .8f, 260, 120); Pop("EXTRA LIFE!", x, y - 76, 40, Mint, 1.4f); Say(2, "love2", "nice3"); break;
             case Ev.Near: Fx("near"); Pop("CLOSE CALL!", x, y - 110, 27, Blue); kick = Max(kick, .3f); Say(1, "whoa", "whoa2"); break;
             case Ev.LongJump: if (sim.L.Classic && e.N > 540) Say(1, "clean"); if (e.N > 640) { Pop("LONG JUMP!", x, y - 110, 27, Mint); Later(.25f, 1, "love", "nice2"); } break;
             case Ev.Crumble: Fx("crack", .7f, 1, x); Emit(5, x, y + 20, 5, Dim, 160, 9, .5f, 1200, 0); break;
@@ -124,6 +131,7 @@ partial class Game
     /// Everything that moves with real time, not simulation time.
     void Animate(float dt)
     {
+        lamp += (430 + 6 * Math.Min(sim.combo, 40) + 260 * rushMix - lamp) * Min(1, dt * 4);
         now += dt; rushMix += Math.Clamp((sim.rush > 0 ? 1 : 0) - rushMix, -dt * 3, dt * 6); kick = Max(0, kick - dt * 3.2f);
         slow = Min(1, slow + dt * .7f); springT -= dt; cardT -= dt; tierT -= dt; bannerT -= dt; hurtFlash -= dt; coinT -= dt; rushHint -= dt;
         hypeShown += (sim.hype - hypeShown) * Min(1, dt * 10); scoreShown += (sim.score - scoreShown) * Min(1, dt * 9);
@@ -141,14 +149,14 @@ partial class Game
         if (sim.L.Endless && screen == Screen.Play)
         {
             // The scenery changes every 600 metres. Its art arrives in small pieces beforehand.
+            // A daily map keeps its own.
             int next = sim.L.World % 4 + 1; float part = Distance % 600;
-            if (part > 300 && visible) Fetch(next);
-            int due = Distance / 600 % 4 + 1;
-            if (due != sim.L.World) { sim.L.World = due; KeepLayers(due); kick = 1; hurtFlash = 0; Fx("tier"); Banner($"{Distance} M!"); Say(2, "love2", "nice3", "nice2"); }
+            if (part > 300 && visible && !sim.L.Daily) Fetch(next);
+            if (Distance / 600 > leg) { leg = Distance / 600; if (!sim.L.Daily) KeepLayers(sim.L.World = leg % 4 + 1); kick = 1; hurtFlash = 0; Fx("tier"); Banner($"{Distance} M!"); Say(2, "love2", "nice3", "nice2"); }
             if (sim.deaths > 0 && screen == Screen.Play) { overT += dt; if (overT > 1.3f) Finish(); } else overT = 0;
         }
     }
-    float overT; int bonus;
+    float overT; int bonus, leg, day;
     int Distance => Math.Max(0, (int)((sim.x - sim.L.Start.X) / 48));
     static int Today => int.Parse(DateTime.UtcNow.ToString("yyyyMMdd"));
     /// Banks the run and opens the results.
@@ -160,7 +168,7 @@ partial class Game
             int d = Distance;
             if (!tainted)
             {
-                if (daily) { if (dailyDay != Today) { dailyDay = Today; dailyBest = 0; } newRecord = d > dailyBest; dailyBest = Math.Max(d, dailyBest); }
+                if (daily) { if (dailyDay != day) { dailyDay = day; dailyBest = 0; } newRecord = d > dailyBest; dailyBest = Math.Max(d, dailyBest); }
                 newRecord |= d > longest && !daily; longest = Math.Max(d, longest);
             }
         }
@@ -170,7 +178,8 @@ partial class Game
             if (!tainted)
             {
                 newRecord = sim.score > r.Score; r.Score = Math.Max(r.Score, sim.score); r.Flawless |= sim.deaths == 0;
-                if (r.Best == 0 || sim.time < r.Best) { newBest = true; r.Best = sim.time; r.Ghost = Squeeze(tape); }
+                if (r.Best == 0 || sim.time < r.Best) { newBest = true; r.Best = sim.time; r.Ghost = []; }
+                if (r.Ghost.Length == 0) r.Ghost = Squeeze(tape);
             }
             // First-time stars and golden buns pay for the wardrobe.
             bonus = 30 * (Stars(l) - stars) + 20 * (System.Numerics.BitOperations.PopCount((uint)r.Goldens) - buns);

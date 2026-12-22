@@ -10,6 +10,8 @@ enum FoeKind : byte { Drone, Walker, Spiker, Cannon }
 record struct Foe(float X, float Y, FoeKind Kind, float Min = 0, float Max = 0);
 record struct Laser(float X, float Top, float Bottom);
 record struct Sign(float X, float Y, string Text);
+/// What a map of the daily run does differently. Ordinary levels never set one.
+enum Quirk : byte { None, Hot, Moon, Bugs, Tree, Dark, Retry }
 enum T : byte { Air, Solid, Crate, Spike, BeltR, BeltL }
 
 /// Immutable description of a course. Everything that changes during play lives in Sim.
@@ -34,12 +36,16 @@ sealed class Level
     public float ChaseFrom = float.MaxValue, ChaseTo = float.MaxValue, ChaseSpeed = 430;
     public int Boss, Crates, Goldens;
     public float ArenaL, ArenaR, BossX, FloorY;
-    public bool Classic, Endless;
+    public bool Classic, Endless, Daily;
+    public Quirk Quirk; public string Rule = "";
     /// Gold medal time in seconds. Measured from the test bot's route with a human margin.
     public float Par;
     static readonly Dictionary<string, string[]> chunks = [];
     public static readonly List<Level> All = [];
     static readonly List<string> endless = [];
+    /// The maps of the daily run, in the order they take turns. Parts go from easy to hard.
+    public record DailyMap(string Name, int World, string Music, Quirk Quirk, string Rule) { public string[] Parts = []; }
+    public static readonly List<DailyMap> Maps = [];
 
     public T At(int c, int r) => c < 0 ? T.Solid : c >= W || r < 0 || r >= H ? T.Air : Tiles[r * W + c];
     public float Lava(float x) => Base.Length == 0 ? 669 : Base[Math.Clamp((int)(x / Cell), 0, W - 1)] - 51;
@@ -47,7 +53,7 @@ sealed class Level
 
     public static void LoadAll(string text)
     {
-        All.Clear(); chunks.Clear(); endless.Clear();
+        All.Clear(); chunks.Clear(); endless.Clear(); Maps.Clear();
         List<string> rows = null; Level level = null;
         List<(Level L, string[] Parts, List<string> Signs)> plans = [];
         foreach (string raw in text.Split('\n'))
@@ -67,6 +73,12 @@ sealed class Level
                 level = new Level { Id = v[0], Name = v[1], World = int.Parse(v[2]), Music = v[3], Par = float.Parse(v[4]) };
                 if (v.Length > 5) level.ChaseSpeed = float.Parse(v[5]);
             }
+            else if (line.StartsWith("@daily "))
+            {
+                Flush(); rows = null; level = null;
+                var v = line[7..].Split('|', StringSplitOptions.TrimEntries); Maps.Add(new(v[0], int.Parse(v[1]), v[2], Enum.Parse<Quirk>(v[3]), v[4]));
+            }
+            else if (line.StartsWith("+ ") && level == null && Maps.Count > 0) Maps[^1].Parts = line[2..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
             else if (line.StartsWith("+ ") && level != null) plans.Add((level, line[2..].Split(' ', StringSplitOptions.RemoveEmptyEntries), []));
             else if (line.StartsWith("! ")) plans[^1].Signs.Add(line[2..]);
             else if (rows != null && line.Length > 0) { rows.Add(line); Flush(); }
@@ -181,17 +193,37 @@ sealed class Level
             string pick; do pick = endless[rand.Next(Math.Max(0, reach - 14), reach)]; while (pick == last);
             parts.Add(last = pick);
         }
-        parts.Add("end");
-        var l = new Level { Id = "endless", Name = "ENDLESS", World = 1, Music = "rush", Endless = true, ChaseSpeed = 330 };
+        return Chain(parts, new Level { Id = "endless", Name = "ENDLESS", World = 1, Music = "rush" });
+    }
+    static Level Chain(List<string> parts, Level l)
+    {
+        parts.Add("end"); l.Endless = true; l.ChaseSpeed = 330;
         l.Build([.. parts], []);
         l.Flags.Clear(); l.Goldens = 0; l.Boss = 0;
         l.ChaseFrom = l.Start.X + 200; l.ChaseTo = l.Finish - 1200;
         return l;
     }
+    static int DayNumber(int day) => new DateOnly(day / 10000, day / 100 % 100, day % 100).DayNumber;
+    public static DailyMap MapOf(int day) => Maps[DayNumber(day) % Maps.Count];
+    /// The map whose turn it is, its parts dealt in an order that belongs to the date. Every part turns up before any comes back.
+    public static Level Today(int day, int length = 70)
+    {
+        var map = MapOf(day); var rand = new Random(day); var parts = new List<string> { "go" }; string last = "";
+        for (int round = 0; parts.Count < length; round++)
+        {
+            // The first time round the easier half comes first.
+            int half = map.Parts.Length / 2; var a = map.Parts[..half]; var b = map.Parts[half..];
+            if (round > 0) (a, b) = ([.. a, .. b], []);
+            rand.Shuffle(a); rand.Shuffle(b); if (a[0] == last) (a[0], a[^1]) = (a[^1], a[0]);
+            parts.AddRange(a); parts.AddRange(b); last = parts[^1];
+        }
+        return Chain(parts, new Level { Id = "daily", Name = map.Name, World = map.World, Music = map.Music, Quirk = map.Quirk, Rule = map.Rule, Daily = true });
+    }
     public static IReadOnlyList<string> EndlessChunks => endless;
     public static Level Single(string chunk)
     {
-        var l = new Level { Id = chunk, World = 1 }; l.Build(["go", chunk, "end"], []); return l;
+        var map = Maps.Find(m => m.Parts.Contains(chunk) && !endless.Contains(chunk));
+        var l = new Level { Id = chunk, World = map?.World ?? 1, Quirk = map?.Quirk ?? Quirk.None }; l.Build(["go", chunk, "end"], []); return l;
     }
 
     /// The course from the first release, unchanged. The regression replay runs on it.

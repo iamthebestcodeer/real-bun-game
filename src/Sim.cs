@@ -4,7 +4,7 @@ enum Ev : byte
 {
     Start, Jump, WallJump, Land, Dash, Slam, SlamLand, SlamJump, Coin, Star, Golden, Box, Stomp, Smash, Crate, Spring, Orb, Flag,
     Hurt, Respawn, Near, Crumble, JetWarn, LaserWarn, RushReady, Rush, RushEnd, Tier, ComboEnd, LavaBounce, Chase, ChaseOver, LongJump,
-    BossWake, BossTell, BossSlam, BossHit, BossDie, BossShot, Finish, Drop, Shot, Deflect
+    BossWake, BossTell, BossSlam, BossHit, BossDie, BossShot, Finish, Drop, Shot, Deflect, ExtraLife
 }
 record struct Event(Ev Kind, float X, float Y, int N = 0);
 
@@ -30,6 +30,13 @@ sealed class Sim
     public int[] shotGone;
     public float chaseX = float.MinValue;
     public List<Event> Events;
+    /// Crates that are about to break because a neighbour did (tree shaking only).
+    List<(int C, int R, int At)> fuse = [];
+    public int squashed; // Bugs towards the next extra life (bug bash only).
+    public const int LifeBugs = 6;
+    int Dashes => L.Quirk == Quirk.Retry ? 2 : 1;
+    /// How much faster a combo makes Bun on the hot path, from 0 to 1.
+    public float Heat => L.Quirk == Quirk.Hot ? Math.Min(combo, 30) / 30f : 0;
 
     public Sim(Level level)
     {
@@ -45,7 +52,7 @@ sealed class Sim
         var s = (Sim)MemberwiseClone();
         s.taken = (bool[])taken.Clone(); s.gone = (bool[])gone.Clone(); s.near = (bool[])near.Clone(); s.pend = (bool[])pend.Clone();
         s.broken = (bool[])broken.Clone(); s.crumble = (float[])crumble.Clone(); s.shotGone = (int[])shotGone.Clone(); s.shots = (Bullet[])shots.Clone();
-        s.Events = null;
+        s.Events = null; if (fuse.Count > 0 || L.Quirk == Quirk.Tree) s.fuse = [.. fuse];
         return s;
     }
     void Emit(Ev e, float px, float py, int n = 0) => Events?.Add(new(e, px, py, n));
@@ -55,7 +62,7 @@ sealed class Sim
     {
         (x, y) = checkpoint < 0 ? L.Start : L.Flags[checkpoint];
         prevX = takeoffX = x; prevY = y; vx = vy = buffer = drop = dashT = dashCd = dashBuf = wallT = lockT = slamT = rush = 0;
-        face = grounded = true; launch = slam = false; coyote = .09f; dashes = 1; ride = -1; combo = 0; comboT = 0;
+        face = grounded = true; launch = slam = false; coyote = .09f; dashes = Dashes; ride = -1; combo = 0; comboT = 0;
         // Anything a route may depend on comes back. Pickups stay collected.
         Array.Clear(gone); Array.Clear(broken); Array.Clear(crumble); Array.Clear(pend); Array.Clear(shots);
         for (int i = 0; i < taken.Length; i++) if (L.Items[i].Kind == ItemKind.Orb) taken[i] = false;
@@ -67,7 +74,7 @@ sealed class Sim
         if (dead > 0 || !force && (assist || rush > 0 || guard > 0)) return;
         if (L.Endless && lives > 1 && x - 20 > chaseX)
         {
-            lives--; guard = 1.4f; vy = y > L.Lava(x) - 60 ? -1150 : -640; launch = true; grounded = slam = false; ride = -1; dashT = 0; dashes = 1; hype *= .7f;
+            lives--; guard = 1.4f; vy = y > L.Lava(x) - 60 ? -1150 : -640; launch = true; grounded = slam = false; ride = -1; dashT = 0; dashes = Dashes; hype *= .7f;
             if (y > L.Lava(x)) y = L.Lava(x);
             if (combo > 4) Emit(Ev.ComboEnd, combo);
             combo = 0; Emit(Ev.Hurt, 1); return;
@@ -137,7 +144,16 @@ sealed class Sim
     void Break(int c, int r)
     {
         broken[L.CrateId[r * L.W + c]] = true;
-        Emit(Ev.Crate, c * 48 + 24, r * 48 + 24); Score(50, 3);
+        Emit(Ev.Crate, c * 48 + 24, r * 48 + 24); Score(50, L.Quirk == Quirk.Tree ? 1 : 3);
+        if (L.Quirk == Quirk.Tree) foreach (var (a, b) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) if (Breakable(c + a, r + b)) fuse.Add((c + a, r + b, tick + 5));
+    }
+    void BurnFuses()
+    {
+        for (int i = 0; i < fuse.Count; i++)
+        {
+            var (c, r, at) = fuse[i]; if (tick < at) continue;
+            fuse.RemoveAt(i--); if (Breakable(c, r)) Break(c, r);
+        }
     }
 
     /// Tricks extend the combo; the combo multiplies score and fills hype.
@@ -158,7 +174,8 @@ sealed class Sim
     public int Multiplier => 1 + Tier(combo);
     void Kill(int i, float ex, float ey, Ev how)
     {
-        gone[i] = true; near[i] = true; kills++; dashes = 1;
+        gone[i] = true; near[i] = true; kills++; dashes = Dashes;
+        if (L.Quirk == Quirk.Bugs && ++squashed >= LifeBugs) { squashed = 0; if (lives < 3) { lives++; Emit(Ev.ExtraLife, ex, ey); } }
         Emit(how, ex, ey, combo + 1); Score(200, 8);
     }
 
@@ -179,7 +196,7 @@ sealed class Sim
         if (comboT > 0 && (comboT -= Dt) <= 0) { if (combo > 4) Emit(Ev.ComboEnd, combo); combo = 0; }
         if (combo == 0 && hype < 100 && rush <= 0) hype = Max(0, hype - 3 * Dt);
         if (rush > 0) { hype = 100 * rush / RushTime; if ((rush -= Dt) <= 0) { rush = 0; hype = 0; Emit(Ev.RushEnd); } }
-        else if (input.Rush && hype >= 100) { rush = RushTime; dashes = 1; Emit(Ev.Rush); }
+        else if (input.Rush && hype >= 100) { rush = RushTime; dashes = Dashes; Emit(Ev.Rush); }
 
         int dir = input.Dir;
         if (input.Jump) buffer = .115f;
@@ -195,11 +212,11 @@ sealed class Sim
         if (dashBuf > 0 && dashes > 0 && dashCd <= 0 && dashT <= 0)
         {
             dashDir = dir != 0 ? dir : wallT > 0 && !grounded ? -wallSide : face ? 1 : -1;
-            dashT = DashTime; dashCd = .45f; dashes = 0; dashBuf = 0; face = dashDir > 0; slam = launch = false;
+            dashT = DashTime; dashCd = L.Quirk == Quirk.Retry ? .24f : .45f; dashes--; dashBuf = 0; face = dashDir > 0; slam = launch = false;
             vx = dashDir * DashSpeed; vy = 0; Emit(Ev.Dash, dashDir);
         }
         else if (dashT > 0 && (dashT -= Dt) <= 0) vx = dashDir * 680;
-        float top = rush > 0 ? RushSpeed : RunSpeed;
+        float top = rush > 0 ? RushSpeed : RunSpeed + 150 * Heat;
         if (dashT <= 0)
         {
             float rate = lockT > 0 ? 900 : grounded ? 5100 : 3350;
@@ -233,14 +250,16 @@ sealed class Sim
             if (Abs(f.X - x) < 52 && y < f.Y + 2 && y > f.Y - 500)
             {
                 slam = false; launch = true; grounded = false;
-                vy = Max(vy - 6400 * Dt, -640); if (dashT <= 0) dashes = 1;
+                vy = Max(vy - 6400 * Dt, -640); if (dashT <= 0) dashes = Dashes;
             }
         if (dashT <= 0)
         {
             if (vy >= 0) launch = false;
-            vy = Min(slam ? 1650 : 1280, vy + Dt * (vy < 0 && !input.Hold && !launch ? 5100 : 2280));
+            if (L.Quirk == Quirk.Moon) vy = Min(slam ? 1650 : 900, vy + Dt * (vy < 0 && !input.Hold && !launch ? 3600 : 1560));
+            else vy = Min(slam ? 1650 : 1280, vy + Dt * (vy < 0 && !input.Hold && !launch ? 5100 : 2280));
         }
 
+        if (fuse.Count > 0) BurnFuses();
         MoveX(input);
         y += vy * Dt;
         if (y < L.Ceiling) { y = L.Ceiling; vy = 0; }
@@ -250,7 +269,7 @@ sealed class Sim
         if (vy < 0) Bump();
         if (grounded)
         {
-            launch = false; if (dashT <= 0) dashes = 1;
+            launch = false; if (dashT <= 0) dashes = Dashes;
             if (!was) Touchdown(impact);
             walk += Abs(vx) * Dt * .036f;
             int under = (int)(y / 48 + .5f);
@@ -264,7 +283,7 @@ sealed class Sim
         float lava = L.Lava(x);
         if (y > lava)
         {
-            if (rush > 0 || assist) { y = lava; vy = -1120; launch = true; slam = false; dashes = 1; Emit(Ev.LavaBounce); }
+            if (rush > 0 || assist) { y = lava; vy = -1120; launch = true; slam = false; dashes = Dashes; Emit(Ev.LavaBounce); }
             else { Hurt(true); if (dead > 0) return; }
         }
         Hazards(); if (dead > 0) return;
@@ -313,7 +332,7 @@ sealed class Sim
         for (int r = lo; r <= hi; r++)
         {
             if (!Solid(col, r)) continue;
-            if (Breakable(col, r) && (dashT > 0 || rush > 0)) { Break(col, r); dashes = 1; continue; }
+            if (Breakable(col, r) && (dashT > 0 || rush > 0)) { Break(col, r); dashes = Dashes; continue; }
             hit = true; first = Math.Min(first, r);
         }
         if (hit)
@@ -366,7 +385,7 @@ sealed class Sim
         for (int c = a; c <= b; c++)
         {
             if (!Solid(c, row)) continue;
-            if (slam && Breakable(c, row)) { Break(c, row); vy = 1000; dashes = 1; continue; }
+            if (slam && Breakable(c, row)) { Break(c, row); vy = 1000; dashes = Dashes; continue; }
             hit = true;
         }
         if (hit) { grounded = true; y = top; vy = 0; ride = -1; }
@@ -432,7 +451,7 @@ sealed class Sim
         foreach (var (sx, sy) in L.Springs)
             if (Abs(sx - x) < 46 && vy >= 0 && y > sy - 44 && y <= sy + 2 && prevY <= sy - 20)
             {
-                vy = slam ? -1720 : -1480; launch = true; grounded = slam = false; ride = -1; dashes = 1; dashT = 0; y = sy - 44; takeoffX = x;
+                vy = L.Quirk == Quirk.Moon ? slam ? -1500 : -1300 : slam ? -1720 : -1480; launch = true; grounded = slam = false; ride = -1; dashes = Dashes; dashT = 0; y = sy - 44; takeoffX = x;
                 Emit(Ev.Spring, sx, sy); Score(50, 4);
             }
     }
@@ -454,7 +473,7 @@ sealed class Sim
             {
                 case ItemKind.Orb:
                     // Refills the dash and gives a hop, so orbs chain into a path.
-                    dashes = 1; dashCd = 0; dashT = 0; slam = false; vx = Math.Clamp(vx, -790, 790); vy = Min(vy, -700); launch = true; grounded = false; ride = -1; Emit(Ev.Orb, a.X, a.Y); Score(50, 3); break;
+                    dashes = Dashes; dashCd = 0; dashT = 0; slam = false; vx = Math.Clamp(vx, -790, 790); vy = Min(vy, -700); launch = true; grounded = false; ride = -1; Emit(Ev.Orb, a.X, a.Y); Score(50, 3); break;
                 case ItemKind.Golden: goldens |= 1 << GoldenIndex(i); Emit(Ev.Golden, a.X, a.Y); Score(2000, 25); break;
                 default:
                     int n = a.Kind switch { ItemKind.Star => 10, ItemKind.Box => 3, _ => 1 };
@@ -478,7 +497,7 @@ sealed class Sim
                     if (over && Abs(sx - x) < 34)
                     {
                         if (dashT > 0 || rush > 0 || slam) { shotGone[i] = id; Emit(Ev.Deflect, sx, f.Y); Score(150, 6); }
-                        else if (vy > 0 && prev <= f.Y + 12) { shotGone[i] = id; vy = -820; dashes = 1; Emit(Ev.Deflect, sx, f.Y); Score(150, 6); }
+                        else if (vy > 0 && prev <= f.Y + 12) { shotGone[i] = id; vy = -820; dashes = Dashes; Emit(Ev.Deflect, sx, f.Y); Score(150, 6); }
                         else { Hurt(); if (dead > 0) return; }
                     }
                 }
@@ -622,13 +641,13 @@ sealed class Sim
         bool above = vy > 0 && prev <= bossY - BossTall + 26;
         if (bossState is Boss.Stuck or Boss.Sink && (above || dashT > 0 || slam || rush > 0))
         {
-            bossHp--; bossHurt = .8f; dashT = 0; slam = false; dashes = 1; launch = true; grounded = false; ride = -1;
+            bossHp--; bossHurt = .8f; dashT = 0; slam = false; dashes = Dashes; launch = true; grounded = false; ride = -1;
             vy = -880; vx = (dx < 0 ? -1 : 1) * 420; lockT = .16f; repeats = -1;
             Emit(Ev.BossHit, bossX, bossY - BossTall / 2, bossHp); Score(1000, 20);
             if (bossHp <= 0) { bossState = Boss.Dying; Array.Clear(shots); waveT = 9; Emit(Ev.BossDie, bossX, bossY - BossTall / 2); Score(5000, 40); }
             else Go(Boss.Rise, .7f);
         }
-        else if (above) { vy = -760; dashes = 1; launch = true; }
+        else if (above) { vy = -760; dashes = Dashes; launch = true; }
         else if (bossState is Boss.Stuck or Boss.Intro) { x = bossX + (dx < 0 ? -1 : 1) * (BossHalf + 16); if (Sign(vx) != Sign(dx)) vx = 0; }
         else Hurt();
     }

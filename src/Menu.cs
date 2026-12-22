@@ -89,14 +89,15 @@ partial class Game
         DrawRectangleGradientEx(new Rectangle(0, 0, VW * .62f, VH), new Color(16, 4, 40, 225), new Color(16, 4, 40, 225), new Color(16, 4, 40, 0), new Color(16, 4, 40, 0));
         float cx = Max(300, VW * .24f), k = Min(1, menuT * 2.2f), pop = 1 + .25f * Sin(k * PI) * (1 - k * .4f), w = 460 * pop;
         Sprite(36, cx - w / 2, 62 - (1 - k) * 200 + 5 * Sin(now * 1.8f), w, w * .265f, null, Sin(now * 1.1f) * 1.1f);
-        bool fresh0 = !records.Values.Any(r => r.Clear); float y = 252;
+        bool fresh0 = !records.Values.Any(r => r.Clear); float y = 250;
         if (Button(fresh0 ? "PLAY" : "CONTINUE", cx, y, 330, Pink, 74, 42)) { if (fresh0) Cross(() => Start(Level.All[0])); else Cross(() => { mapAt = Math.Min(Level.All.Count - 2, Next()); Go(Screen.Levels); }); }
-        y += 80; if (Button("ENDLESS", cx, y, 290, new Color(255, 120, 30, 255))) Cross(() => Endless(false));
-        y += 66; if (Button("WARDROBE", cx, y, 290, new Color(124, 80, 235, 255))) Cross(() => { back2 = Screen.Title; Go(Screen.Wardrobe); });
-        y += 66; if (Button("SETTINGS", cx, y, 290, new Color(38, 120, 220, 255))) { Fx("select"); overlayFrom = Screen.Title; todo = () => Go(Screen.Settings); }
-        y += 66; if (Button("CREDITS", cx, y, 290, new Color(20, 150, 130, 255))) { Fx("select"); todo = () => Go(Screen.Credits); }
+        y += 74; if (Button($"DAILY: {Level.MapOf(Today).Name}", cx, y, 290, new Color(235, 160, 20, 255), 53)) Cross(() => Endless(true));
+        y += 60; if (Button("ENDLESS", cx, y, 290, new Color(255, 120, 30, 255), 53)) Cross(() => Endless(false));
+        y += 60; if (Button("WARDROBE", cx, y, 290, new Color(124, 80, 235, 255), 53)) Cross(() => { back2 = Screen.Title; Go(Screen.Wardrobe); });
+        y += 60; if (Button("SETTINGS", cx, y, 290, new Color(38, 120, 220, 255), 53)) { Fx("select"); overlayFrom = Screen.Title; todo = () => Go(Screen.Settings); }
+        y += 60; if (Button("CREDITS", cx, y, 290, new Color(20, 150, 130, 255), 53)) { Fx("select"); todo = () => Go(Screen.Credits); }
 #if !BROWSER
-        y += 66; if (Button("QUIT", cx, y, 290, new Color(110, 60, 110, 255))) quit = true;
+        y += 60; if (Button("QUIT", cx, y, 290, new Color(110, 60, 110, 255), 53)) quit = true;
 #endif
         int stars = Enumerable.Range(0, 13).Sum(i => Stars(Level.All[i])); if (stars > 0) { Star(VW - 128, 38, 19, Gold); Left($"{stars}/39", VW - 102, 39, 28); }
     }
@@ -151,7 +152,7 @@ partial class Game
     }
     void Island(int i)
     {
-        var (x, y) = Spot(i); bool open = Open(i), here = i == mapAt; int w = i >= 12 ? i == 12 ? 1 : i == 13 ? 4 : 3 : MapWorld;
+        var (x, y) = Spot(i); bool open = Open(i), here = i == mapAt; int w = i >= 12 ? i == 12 ? 1 : i == 13 ? 4 : Level.MapOf(Today).World : MapWorld;
         var tint = open ? White : new Color(110, 100, 140, 255);
         if (here) Glow(x, y + 20, 420, Fade(Blue, .55f));
         for (int k = 0; k < 4; k++) Sprite(Art.Slab1_0 + (w - 1) * 3 + (k == 0 ? 0 : k == 3 ? 2 : 1), x - 96 + k * 48, y, 48.05f, 60, tint);
@@ -171,9 +172,10 @@ partial class Game
         float w = 760, px = VW / 2 - w / 2, py = VH - 176; Panel(px - 3, py - 3, w + 6, 152, Fade(Blue, .7f), 26); Panel(px, py, w, 146, new Color(19, 7, 46, 245), 24);
         if (mapAt >= 13)
         {
-            Label(mapAt == 13 ? "ENDLESS" : "DAILY RUN", VW / 2, py + 38, 40, Gold);
-            Fit(mapAt == 13 ? "THREE LIVES. A NEW ROUTE EVERY TIME. IT NEVER STOPS CHASING YOU." : "ONE ROUTE A DAY, THE SAME FOR EVERYONE. HOW FAR CAN YOU GET?", VW / 2, py + 78, 22, w - 50, White);
-            Label(mapAt == 13 ? $"LONGEST {longest} M" : $"TODAY {(dailyDay == Today ? dailyBest : 0)} M", VW / 2, py + 114, 24, Blue);
+            var map = Level.MapOf(Today); int hours = 23 - DateTime.UtcNow.Hour; string next = hours > 0 ? $"NEXT MAP IN {hours} H" : $"NEXT MAP IN {60 - DateTime.UtcNow.Minute} MIN";
+            Label(mapAt == 13 ? "ENDLESS" : $"TODAY'S MAP: {map.Name}", VW / 2, py + 38, 40, Gold);
+            Fit(mapAt == 13 ? "THREE LIVES. A NEW ROUTE EVERY TIME. IT NEVER STOPS CHASING YOU." : map.Rule, VW / 2, py + 78, 22, w - 50, White);
+            Label(mapAt == 13 ? $"LONGEST {longest} M" : $"TODAY {(dailyDay == Today ? dailyBest : 0)} M     {next}", VW / 2, py + 114, 24, Blue);
         }
         else
         {
@@ -198,7 +200,7 @@ partial class Game
         Cross(() => { if (at >= 13) Endless(at == 14); else Start(Level.All[at]); });
     }
     void Start(Level l) { daily = false; if (l.Index < 12) lastLevel = l.Index; screen = Screen.Play; Begin(l); Go(Screen.Play); }
-    void Endless(bool today) { daily = today; screen = Screen.Play; Begin(Level.Shuffle(today ? Today : seed != 0 ? seed : Environment.TickCount & 0xffffff)); Go(Screen.Play); }
+    void Endless(bool today) { daily = today; screen = Screen.Play; day = Today; Begin(today ? Level.Today(day) : Level.Shuffle(seed != 0 ? seed : Environment.TickCount & 0xffffff)); Go(Screen.Play); }
 
     // Wardrobe
     static readonly string[] BandName = ["CLASSIC", "CHERRY", "MINT", "HONEY", "GRAPE", "BUBBLEGUM", "STEALTH", "CLOUD", "RAINBOW"], HatName = ["NO HAT", "PARTY", "CROWN", "WIZARD", "PROPELLER", "SANTA", "HEADPHONES", "VIKING", "HALO"];
@@ -276,7 +278,7 @@ partial class Game
     }
     void PauseScreen()
     {
-        Shade(.7f); float cx = VW / 2; Label("PAUSED", cx, 110, 66); Label(sim.L.Endless ? "ENDLESS" : $"{(sim.L.Classic ? "" : sim.L.Id + "   ")}{sim.L.Name}", cx, 168, 26, Blue);
+        Shade(.7f); float cx = VW / 2; Label("PAUSED", cx, 110, 66); Label(sim.L.Daily ? "DAILY RUN   " + sim.L.Name : sim.L.Endless ? "ENDLESS" : $"{(sim.L.Classic ? "" : sim.L.Id + "   ")}{sim.L.Name}", cx, 168, 26, Blue);
         if (Button("RESUME", cx, 246, 330, Pink)) todo = Resume;
         if (Button("RESTART", cx, 316, 330, new Color(255, 120, 30, 255))) Cross(Again);
         if (Button("SETTINGS", cx, 386, 330, new Color(38, 120, 220, 255))) { Fx("select"); overlayFrom = Screen.Pause; todo = () => Go(Screen.Settings); }
@@ -285,7 +287,7 @@ partial class Game
         Panel(cx - Min(VW - 40, 1020) / 2, 540, Min(VW - 40, 1020), 92, new Color(27, 10, 60, 235), 20); Fit(a, cx, 570, 22, Min(VW - 80, 980)); Fit("DOWN + JUMP DROPS THROUGH A PLATFORM.  HITS IN A ROW BUILD YOUR COMBO.  FULL BOLT = BUN RUSH", cx, 604, 18, Min(VW - 80, 980), Dim);
     }
     void Resume() { Fx("back"); Go(Screen.Play); lag = 0; }
-    void Again() { if (sim.L.Endless && !daily) Endless(false); else { screen = Screen.Play; Begin(sim.L.Endless ? Level.Shuffle(Today) : sim.L); Go(Screen.Play); } }
+    void Again() { if (sim.L.Endless) Endless(daily); else { screen = Screen.Play; Begin(sim.L); Go(Screen.Play); } }
     /// The world of the next level, ready before it is asked for.
     void FetchNext() { if (visible && !sim.L.Endless && sim.L.Index < 11) Fetch(Level.All[sim.L.Index + 1].World); }
     void Leave() { mapAt = sim.L.Endless ? daily ? 14 : 13 : sim.L.Index; if (visible) KeepLayers(MapWorld, 1); Go(Screen.Levels); }
@@ -298,7 +300,7 @@ partial class Game
         float Count(float at) => Math.Clamp((resultT - at) * 1.8f, 0, 1);
         if (l.Endless)
         {
-            Label(sim.won ? "YOU REACHED THE END!" : daily ? "DAILY RUN" : "RUN OVER!", cx, y + 58, 54, Gold); Label($"{(int)(Distance * Count(.3f))} M", cx, y + 160, 100);
+            Label(sim.won ? "YOU REACHED THE END!" : daily ? l.Name : "RUN OVER!", cx, y + 58, 54, Gold); Label($"{(int)(Distance * Count(.3f))} M", cx, y + 160, 100);
             Label(newRecord ? "NEW RECORD!" : $"BEST {(daily ? dailyBest : longest)} M", cx, y + 236, 30, newRecord ? Gold : Blue);
             Stat("SCORE", ((int)(sim.score * Count(.5f))).ToString(), y + 304, White); Stat("COINS", "+" + sim.coins, y + 348, Gold); Stat("BEST COMBO", sim.bestCombo.ToString(), y + 392, White);
         }
@@ -346,6 +348,7 @@ partial class Game
             RightLabel(((int)scoreShown).ToString(), rx, 76, 23, Blue);
         }
         if (l.Endless) for (int i = 0; i < 3; i++) Sprite(39, VW / 2 - 70 + i * 48, 16, 42, 44, i < sim.lives && sim.deaths == 0 ? White : new Color(60, 40, 90, 200));
+        if (l.Quirk == Quirk.Bugs) for (int i = 0; i < Sim.LifeBugs; i++) { Disc(VW / 2 - 50 + i * 20, 76, 9, Ink); Disc(VW / 2 - 50 + i * 20, 76, 6, i < sim.squashed ? Mint : new Color(120, 96, 170, 255)); }
         if (sim.combo >= 3)
         {
             float k = sim.comboT / 2.6f, size = 58 + Min(sim.combo, 40) * .5f + 14 * Max(0, k - .9f) * 10; int tier = Sim.Tier(sim.combo); var c = TierColor[tier]; float rx = VW - 30;
@@ -362,10 +365,10 @@ partial class Game
             float k = Min(1, (1.9f - bannerT) * 5), o = Min(1, bannerT * 4), h = 66 * k * o; Box(0, 146 - h / 2, VW, h, new Color(17, 6, 42, 170)); Box(0, 146 - h / 2 - 3, VW, 3, Pink); Box(0, 146 + h / 2, VW, 3, Blue);
             if (h > 40) Label(banner, VW / 2 + (1 - k) * 600 - (1 - o) * 600, 147, 46, Gold);
         }
-        if (cardT > 0 && !l.Endless && sim.checkpoint < 0)
+        if (cardT > 0 && (!l.Endless || l.Daily) && sim.checkpoint < 0)
         {
-            float k = Min(1, (2.6f - cardT) * 3), o = Min(1, cardT * 3), sx = VW / 2 - (1 - k * k) * 700 + (1 - o) * 900; Panel(sx - 260, 208, 520, 122, new Color(17, 6, 42, 225), 28);
-            Label(l.Classic ? "FROM THE FIRST RELEASE" : $"WORLD {l.World}   LEVEL {l.Id}", sx, 240, 24, Blue); Fit(l.Name, sx, 288, 52, 480);
+            float k = Min(1, (2.6f - cardT) * 3), o = Min(1, cardT * 3), sx = VW / 2 - (1 - k * k) * 700 + (1 - o) * 900; float wide = l.Daily ? 780 : 520; Panel(sx - wide / 2, 208, wide, l.Daily ? 162 : 122, new Color(17, 6, 42, 225), 28); if (l.Daily) Fit(l.Rule, sx, 338, 24, wide - 50, White);
+            Label(l.Daily ? "TODAY'S MAP" : l.Classic ? "FROM THE FIRST RELEASE" : $"WORLD {l.World}   LEVEL {l.Id}", sx, 240, 24, Blue); Fit(l.Name, sx, 288, 52, 480);
         }
         if (l.Index == 0 && !sim.started && cardT <= 0) Fit(touch ? "HOLD THE ARROW TO RUN" : padUsed ? "LEFT STICK TO RUN" : "ARROWS OR A AND D TO RUN", VW / 2, 270, 34, VW - 80, Gold);
         if (rushHint > 0 && ready && bannerT <= 0) Label(Keys(touch ? "TAP THE BOLT FOR A BUN RUSH!" : "PRESS {RUSH} FOR A BUN RUSH!"), VW / 2, 146, 31 + 2 * Sin(now * 9), Gold);

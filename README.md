@@ -8,7 +8,8 @@ Bun is fast. The server room is on fire. Dash, slam and wall jump through twelve
 - **Two bosses**: the Legacy Bundler and SEGFAULT.
 - **Combos and Bun Rush**: coins, stomps, close calls and smashed crates chain together. Fill the bolt, press Rush, and nothing can stop you for six seconds.
 - **Three stars a level**: clear it, find all three golden buns, beat the target time. Race a ghost of your best run.
-- **Endless and Daily Run**: three lives, a chase that never lets up, and one shared route a day.
+- **Endless**: three lives and a chase that never lets up.
+- **Daily Run**: one shared route a day on one of six maps, each with a rule of its own. Hot Path speeds you up with your combo, Bounce Rate has low gravity, Bug Bash trades six bugs for a life, Tree Shaking drops a whole pile when one crate breaks, Nightly Build turns the lights out and Packet Loss gives you two dashes.
 - **Wardrobe**: spend coins on hats and headbands.
 - **The original**: the course from the first release, unchanged.
 

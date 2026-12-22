@@ -24,6 +24,8 @@ partial class Game
                 case "credits": ToTitle(); Go(Screen.Credits); break;
                 case ['m', 'a', 'p', ..]: mapAt = int.Parse(place[3..]); if (mapAt < 13) { var r = Rec(Level.All[mapAt]); r.Clear = true; r.Best = Level.All[mapAt].Par - 2; r.Goldens = 5; r.Score = 48210; } KeepLayers(MapWorld); Go(Screen.Levels); break;
                 case ['e', 'n', 'd', ..]: Endless(false); if (place.Length > 7) { sim.x = float.Parse(place[7..]) * 48; sim.y = 60; sim.started = sim.assist = true; MoveCamera(0, true); script = [.. Enumerable.Repeat((byte)1, 9000)]; scriptAt = 0; } break;
+                case ['p', 'a', 'r', 't', '_', ..]: { var l = Level.Single(place[5..]); Begin(l); Go(Screen.Play); cardT = 0; script = new Bot(l).Solve(); scriptAt = 0; break; } // One section of a course.
+                case ['d', 'a', 'y', ..]: daily = true; Begin(Level.Today(int.Parse(place[3..]))); Go(Screen.Play); script = [.. Enumerable.Repeat((byte)0, 9000)]; scriptAt = 0; break;
                 default: Start(Level.All.Find(l => l.Id == place.TrimEnd('p', 'r'))); script = Route(place.TrimEnd('p', 'r')); scriptAt = 0; break;
             }
             iris = 0; float clock = 0; for (; clock < t; clock += 1 / 60f) { menuT += 1 / 60f; if (screen == Screen.Results) resultT += 1 / 60f; if (hype) sim.hype = 100; if (boost && clock > t - 1.2f && sim.rush <= 0) { sim.hype = 100; sim.Step(new() { Dir = 1, Rush = true }); } Advance(1 / 60f); }

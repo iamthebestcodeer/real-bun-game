@@ -129,6 +129,7 @@ partial class Game
         foreach (var (fx, fy) in l.Fans) if (fx > left && fx < right) FanArt(fx - camX, fy - camY);
         TileArt(l);
         for (int i = 0; i < l.Plats.Count; i++) PlatformArt(l, i, clock);
+        if (l.Quirk == Quirk.Dark) Darkness(l);
         foreach (int v in l.Vents) if (v > left && v < right) JetArt(l, v, clock);
         foreach (var z in l.Lasers) if (z.X > left && z.X < right) LaserArt(z, clock);
         foreach (var s in l.Signs) if (s.X > left - 300 && s.X < right + 300) SignArt(s);
@@ -154,6 +155,26 @@ partial class Game
             Label(p.Text, Math.Clamp(p.X - camX, 100, VW - 100), p.Y - camY - (1 - k) * 46, p.Size * pop, Fade(p.Tint, Min(1, k * 3)));
         }
         camX = keepX; camY = keepY;
+    }
+
+    float lamp = 420;
+    /// Lights out: only the ground around Bun shows. Hazards, enemies and coins are drawn on top and glow on their own.
+    void Darkness(Level l)
+    {
+        float cx = Px - camX + look * .7f, cy = Py - camY - 40, flicker = 1 + .012f * Sin(now * 23) + .01f * Sin(now * 37); var dark = new Color(5, 2, 18, 255);
+        Span<(float R, float A)> rings = [(lamp * .5f * flicker, 0), (lamp * .75f * flicker, .34f), (lamp * flicker, .8f), (3000, .8f)]; const int parts = 48;
+        float u = (Classic.Rects[43 * 4] + 60f) / atlas.Width, v = (Classic.Rects[43 * 4 + 1] + 60f) / atlas.Height;
+        Rlgl.SetTexture(atlas.Id); Rlgl.Begin(DrawMode.Quads); Rlgl.TexCoord2f(u, v);
+        for (int k = 0; k < rings.Length - 1; k++)
+            for (int i = 0; i < parts; i++)
+            {
+                float a = i * 2 * PI / parts, b = (i + 1) * 2 * PI / parts;
+                void Dot(float angle, (float R, float A) ring) { var c = Fade(dark, ring.A); Rlgl.Color4ub(c.R, c.G, c.B, c.A); Rlgl.Vertex2f(cx + Cos(angle) * ring.R, cy + Sin(angle) * ring.R); }
+                Dot(a, rings[k]); Dot(b, rings[k]); Dot(b, rings[k + 1]); Dot(a, rings[k + 1]);
+            }
+        Rlgl.End(); Rlgl.SetTexture(0);
+        // Lava keeps glowing, so a pit can be told from ground in the dark.
+        for (int c = (int)(camX / 48) - 1; c < (camX + VW) / 48 + 1; c++) if (l.At(c, l.H - 1) == T.Air) Glow(c * 48 + 24 - camX, l.Lava(c * 48 + 24) - camY + 26, 150 + 14 * Sin(now * 3 + c), Fade(Orange, .5f));
     }
 
     void SpeedLines()

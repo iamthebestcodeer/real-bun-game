@@ -33,6 +33,8 @@ partial class Game
             Check(l.Goldens == 3 && got == 7, $"{l.Id}: all three golden buns can be reached");
         }
 
+        Check(Level.All.Where(l => l.World == 4).All(l => l.Lasers.Count > 0 && l.Lasers.TrueForAll(z => z.Bottom - z.Top >= 90)), "every laser in production reaches across the path");
+
         // New moves, on a flat stretch.
         Sim Flat() { var s = new Sim(Level.Single("go")); return Hold(s, new() { Dir = 1 }, 2); }
         var a = Hold(Flat(), new() { Dir = 1, Dash = true }, 18); var r = Hold(Flat(), new() { Dir = 1 }, 18);
@@ -48,6 +50,20 @@ partial class Game
         var e = new Sim(x1); Hold(e, new() { Dir = 1, Jump = true, Hold = true }, 30); for (int i = 0; i < 12000 && e.deaths == 0; i++) e.Step(new() { Dir = 1 });
         Check(e.deaths == 1, "endless ends");
 
+        // Daily maps take turns, and each bends one rule that ordinary levels keep.
+        var turns = Enumerable.Range(22, 8).Select(d => Level.Today(20261200 + d)).ToList(); var again = Level.Today(20261222);
+        Check(Level.Maps.Count == 6 && turns.Take(6).Select(l => l.Name).Distinct().Count() == 6 && turns[6].Name == turns[0].Name && !turns[6].Tiles.AsSpan().SequenceEqual(turns[0].Tiles) && turns[0].Tiles.AsSpan().SequenceEqual(again.Tiles), "six daily maps take turns, in a new order each time and the same for everyone");
+        Check(turns.TrueForAll(l => l.Endless && l.Daily && l.Quirk != Quirk.None && l.Goldens == 0 && l.Boss == 0 && l.Flags.Count == 0 && l.W > 3000 && l.Rule.Length is > 20 and < 60) && Level.All.TrueForAll(l => l.Quirk == Quirk.None) && x1.Quirk == Quirk.None, "only daily maps change the rules");
+        Sim With(Quirk q, string part = "go") { var l = Level.Single(part); l.Quirk = q; return Hold(new Sim(l), new() { Dir = 1 }, 2); }
+        float High(Quirk q) { var s = With(q); float from = s.y, top = from; s.Step(new() { Jump = true, Hold = true }); for (int i = 0; i < 200; i++) { s.Step(new() { Hold = true }); top = Math.Min(top, s.y); } return from - top; }
+        var hot = With(Quirk.Hot); hot.combo = 30; hot.comboT = 9; Hold(hot, new() { Dir = 1 }, 60); Check(hot.vx is > 700 and < 730 && Hold(With(Quirk.None), new() { Dir = 1 }, 60).vx == 570, "hot path: a combo makes Bun faster");
+        Check(High(Quirk.Moon) > High(Quirk.None) * 1.4f, $"bounce rate: jumps reach {High(Quirk.Moon):F0} instead of {High(Quirk.None):F0}");
+        int Dashes(Quirk q) { var s = With(q); s.Events = []; Hold(s, new() { Dir = 1, Jump = true, Hold = true }, 6); for (int i = 0; i < 70; i++) s.Step(new() { Dir = 1, Hold = true, Dash = i % 35 == 0 }); return s.Events.Count(e => e.Kind == Ev.Dash); }
+        Check(Dashes(Quirk.Retry) == 2 && Dashes(Quirk.None) == 1, "packet loss: two dashes in one jump");
+        int Broken(Quirk q) { var s = With(q, "tree1"); s.rush = 9; s.Events = []; for (int i = 0; i < 700 && s.x < 45 * 48; i++) s.Step(new() { Dir = 1 }); s.rush = 0; Hold(s, new(), 200); return s.broken.Count(v => v); }
+        Check(Broken(Quirk.Tree) == With(Quirk.Tree, "tree1").broken.Length && Broken(Quirk.None) < Broken(Quirk.Tree), "tree shaking: one crate brings down the pile");
+        var pest = With(Quirk.Bugs, "bug1"); pest.lives = 1; pest.squashed = 1; pest.rush = 30; for (int i = 0; i < 1200 && pest.kills < 5; i++) pest.Step(new() { Dir = 1 });
+        Check(pest.kills == 5 && pest.lives == 2 && pest.squashed == 0, "bug bash: six bugs give a life back");
         // Clones must not share state, or the bot and ghosts would lie.
         var c1 = Play(Level.All[0], Route("1-1").Take(900)); var c2 = c1.Clone(); Hold(c2, new() { Dir = 1, Dash = true }, 240); var c3 = Play(Level.All[0], Route("1-1").Take(900));
         Check(c1.x == c3.x && c1.coins == c3.coins && c1.taken.AsSpan().SequenceEqual(c3.taken), "copies are independent");
@@ -111,7 +127,19 @@ partial class Game
     {
         int width = 400; if (id.Contains(':')) { var v = id.Split(':'); id = v[0]; width = int.Parse(v[1]); }
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        if (id.StartsWith("endless")) { Marathon(int.Parse(id[7..]), width); return; }
+        if (id.StartsWith("endless")) { Marathon(Level.Shuffle(int.Parse(id[7..])), id, width); return; }
+        if (id.StartsWith("daily")) { var day = Level.Today(int.Parse(id[5..]), 22); Marathon(day, id + " " + day.Name, width); return; }
+        if (id.StartsWith("rate_"))
+        {
+            // How forgiving is one section? A weak search tries it from eight different moments of the hazards' clocks.
+            var what = id[5..].Split('+'); var part = Level.Single(what[0]); if (what.Length > 1) part.Quirk = Enum.Parse<Quirk>(what[1]); int won = 0; float slowest = 0; string stuck = "";
+            for (int i = 0; i < 8; i++)
+            {
+                var from = new Sim(part) { clock = i * .37f }; var b = new Bot(part); var run = b.Find(from, part.Finish, part.FinishY, s => s.won, width);
+                if (run != null) { won++; slowest = Math.Max(slowest, run.Length / 120f); } else stuck += $" {(b.Best?.x ?? 0) / 48 - 20:F0}";
+            }
+            Console.WriteLine($"{won}/8 {id[5..]} slowest {slowest:F1}s of {part.W} columns{(stuck != "" ? "  stuck at" + stuck : "")}"); return;
+        }
         var level = Level.All.Find(l => l.Id == id) ?? Level.Single(id);
         var bot = new Bot(level); var path = bot.Solve(width);
         if (path == null) { Console.WriteLine($"{id}: STUCK at column {bot.Best?.x / 48:F1} row {bot.Best?.y / 48:F1} of {level.W} hp {bot.Best?.bossHp} ({watch.ElapsedMilliseconds}ms)"); return; }
@@ -134,18 +162,19 @@ partial class Game
         Directory.CreateDirectory("routes"); File.WriteAllBytes($"routes/{id}.bin", Squeeze(path)); File.WriteAllLines($"routes/{id}.txt", buns);
     }
     /// How far can a careful player outrun the chase on an endless course?
-    static void Marathon(int seed, int width)
+    static void Marathon(Level level, string name, int width)
     {
-        var level = Level.Shuffle(seed); var sim = new Sim(level); int metres = 0; string note = "";
-        while (metres < 1500)
+        var sim = new Sim(level); int metres = 0, hard = 0; string note = "";
+        while (metres < (level.Daily ? 1100 : 1500))
         {
             float goal = sim.x + 1200; int col = (int)(goal / 48); while (level.At(col, level.H - 1) == T.Air) col++;
             int row = 0; while (row < level.H && level.At(col, row) is not (T.Solid or T.BeltL or T.BeltR)) row++;
             var bot = new Bot(level); var part = bot.Find(sim, col * 48 + 24, row * 48, s => s.x > goal && s.grounded, width, 400);
+            if (part == null) { hard++; part = new Bot(level).Find(sim, col * 48 + 24, row * 48, s => s.x > goal && s.grounded, width * 4, 600); }
             if (part == null) { note = $" STUCK near column {bot.Best?.x / 48:F0} from {sim.x / 48:F0} to {col}:{row}"; for (int r = 0; r < level.H; r++) { note += "\n"; for (int c = (int)(sim.x / 48) - 5; c < col + 8; c++) note += level.Items.Exists(i => (int)(i.X / 48) == c && (int)(i.Y / 48) == r) ? 'o' : level.Foes.Exists(i => (int)(i.X / 48) == c && (int)(i.Y / 48) == r) ? 'e' : level.Plats.Exists(p => c * 48 >= p.X && c * 48 < p.X + p.W && (int)(p.Y / 48) == r) ? '=' : level.Vents.Exists(v => v / 48 == c) && r == level.H - 1 ? 'j' : ".#x^><"[(int)level.At(c, r)]; } break; }
             foreach (byte b in part) sim.Step(In.Unpack(b)); metres = (int)((sim.x - level.Start.X) / 48);
         }
-        Console.WriteLine($"endless {seed}: {metres} m in {sim.time:F0}s, chase {(sim.x - sim.chaseX) / 48:F0} m behind, lives {sim.lives}{note}");
+        Console.WriteLine($"{name}: {metres} m in {sim.time:F0}s, chase {(sim.x - sim.chaseX) / 48:F0} m behind, lives {sim.lives}, {hard} hard spots{note}");
     }
 #endif
 }
